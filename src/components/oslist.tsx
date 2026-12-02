@@ -47,7 +47,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   osx: "OS X",
 };
 
-function getPlatformName(key: string): string {
+export function getPlatformName(key: string): string {
   return PLATFORM_NAMES[key] || key;
 }
 

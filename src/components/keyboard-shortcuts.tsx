@@ -2,7 +2,9 @@
 
 import { Keyboard } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+import { CommandPalette } from "@/components/command-palette";
 
 import { HEADER_PORTAL_ID } from "@/components/header-portal";
 import {
@@ -19,6 +21,7 @@ import {
  *   j / k    next / previous item       ?     this help
  *   g h|k|f  go home / keys / files     v     version picker
  *                                       =     value filter (find page)
+ *   ⌘⇧P / ⌘K command palette (desktop)
  *
  * Lists opt in by marking focusable rows with `data-nav-item`. Widgets that
  * own their keys (the namespace tree, file trees) handle them first and call
@@ -91,6 +94,7 @@ function stepItems(direction: 1 | -1) {
 export function KeyboardShortcuts({ os }: { os: string }) {
   const router = useRouter();
   const [helpOpen, setHelpOpen] = useState(false);
+  const showHelp = useCallback(() => setHelpOpen(true), []);
 
   useEffect(() => {
     let gotoAt = 0;
@@ -172,6 +176,7 @@ export function KeyboardShortcuts({ os }: { os: string }) {
 
   return (
     <>
+      <CommandPalette os={os} onShowShortcuts={showHelp} />
       <button
         type="button"
         onClick={() => setHelpOpen(true)}
@@ -233,6 +238,7 @@ const SHORTCUTS: { title: string; items: [string[], string][] }[] = [
       [["v"], "Switch version"],
       [["="], "Filter by value"],
       [["?"], "Show shortcuts"],
+      [["⌘", "⇧", "P"], "Command palette"],
     ],
   },
   {
