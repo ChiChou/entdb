@@ -22,7 +22,8 @@ function Atom({
   onPick?: (atom: string) => void;
 }) {
   const className = cn(
-    "shrink-0 rounded px-1.5 leading-5",
+    // A lone chip too long for the row ends in an ellipsis.
+    "max-w-full truncate rounded px-1.5 leading-5",
     hit
       ? "bg-value font-medium text-background"
       : "bg-value/8 text-value ring-1 ring-inset ring-value/15",
@@ -106,8 +107,9 @@ export function ValuePreview({
       )}
       title={titleFor(value)}
     >
-      {/* Chips that don't fit are clipped; the count says how many. */}
-      <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+      {/* Chips that don't fit wrap onto a hidden second line, so none is
+          cut mid-word; the count says how many there are. */}
+      <span className="flex h-5 min-w-0 flex-wrap items-center gap-1 overflow-hidden">
         {body}
       </span>
       {count !== null && count > 1 && (

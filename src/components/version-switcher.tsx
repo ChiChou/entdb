@@ -89,14 +89,15 @@ export function VersionSwitcher({ currentOs }: { currentOs: string }) {
           aria-expanded={open}
           {...{ [VERSION_PICKER_ATTR]: "" }}
           title="Switch version (v)"
-          className="justify-between min-w-[200px] font-mono"
+          className="justify-between font-mono sm:min-w-[200px]"
         >
           {loading ? (
             "Loading..."
           ) : currentVersion ? (
             <span className="flex items-center gap-1.5">
               {currentVersion.version}{" "}
-              <span className="text-muted-foreground text-xs">
+              {/* Phones: the version alone, so the header fits one row. */}
+              <span className="hidden text-muted-foreground text-xs sm:inline">
                 ({currentVersion.build})
               </span>
               {currentVersion.beta && <BetaBadge />}

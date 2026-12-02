@@ -209,7 +209,7 @@ export default function OSList() {
     <div>
       {/* The filter is usable before the list loads (no header shift). */}
       <HeaderPortal>
-        <div className="relative flex-1 sm:flex-none sm:w-80">
+        <div className="relative min-w-0 flex-1 sm:max-w-80">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             type="text"

@@ -158,7 +158,11 @@ export function NavTop() {
         {/* Filter sits next to the page controls (not pushed to the far edge,
             which left a wide gap on large screens); the theme toggle takes
             the far right. Wraps to its own row when there's no room. */}
-        <div className="flex min-w-[13rem] flex-1 items-center gap-2">
+        {/* With a filter it needs room to be usable, so it takes its own
+            row rather than shrinking to a few letters. */}
+        <div
+          className={`flex flex-1 items-center gap-2 ${showHeaderControls ? "min-w-[18rem]" : ""}`}
+        >
           {showHeaderControls && (
             <div
               id={HEADER_PORTAL_ID}
