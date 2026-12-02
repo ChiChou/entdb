@@ -183,7 +183,9 @@ export function KeyLabel({
   return (
     <span
       className={cn(
-        "min-w-0 [overflow-wrap:anywhere] pl-4 -indent-4",
+        // Block: text-indent (the hanging indent for wrapped lines) is ignored
+        // on an inline span, which indented the first line instead.
+        "block min-w-0 [overflow-wrap:anywhere] pl-4 -indent-4",
         className,
       )}
     >
