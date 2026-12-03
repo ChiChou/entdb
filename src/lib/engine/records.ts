@@ -1,17 +1,20 @@
 import { dataURL } from "@/lib/env";
 import type { OS } from "@/lib/types";
+import { type Pair, regen } from "./plist-xml";
 import type { Engine, PathHistory } from "./types";
 
 /**
  * Reads the precomputed JSON records produced by entdb-data's
- * scripts/stages/export_records.py. Every query is one whole-file GET:
+ * scripts/stages/export_records.py. Every query is one or two whole-file GETs:
  *
  *   {group}/list.json                builds sorted by version (index = ordinal)
  *   {group}/b/{version}_{build}.json {paths, keys: [[key, count]]}
- *   {group}/k/{hash(key)}.json       {key, values, rows: [[path, value, ranges]]}
- *   {group}/p/{hash(path)}.json      {path, plists, runs: [[from, to, plist]]}
+ *   {group}/k/{hh}.json              {[key]: KeyRecord | 1}
+ *   {group}/p/{hh}.json              {[path]: PathRecord | 1}
+ *   {group}/k|p/{hash(name)}.json    a record marked 1 in its shard
  *
- * Ranges are inclusive build ordinals, so one record covers every build.
+ * hh is the first two hex digits of hash(name). Ranges are inclusive build
+ * ordinals, so one record covers every build.
  */
 
 interface BuildRecord {
@@ -20,19 +23,25 @@ interface BuildRecord {
 }
 
 interface KeyRecord {
-  key: string;
   values: unknown[];
   /** [path, index into values, flat inclusive ranges [from, to, ...]] */
   rows: [string, number, number[]][];
 }
 
 interface PathRecord {
-  path: string;
-  /** Original plist XML, deduplicated. */
-  plists: string[];
+  /** Top-level entitlement pairs, shared by the binary's plists. */
+  pairs: Pair[];
+  /**
+   * Each distinct plist: [style flags, ...indexes into pairs], rebuilt into
+   * the original XML by regen(); or the XML itself when it can't be.
+   */
+  plists: ([number, ...number[]] | string)[];
   /** [from, to, index into plists], inclusive ordinals. */
   runs: [number, number, number][];
 }
+
+/** A shard maps names to records; 1 means the record is in its own file. */
+type Shard<T> = Record<string, T | 1>;
 
 /**
  * 64-bit FNV-1a of the UTF-8 bytes, as 16 hex digits; must match fnv1a64()
@@ -127,12 +136,25 @@ export class RecordEngine implements Engine {
     return record;
   }
 
+  /** A record by name from its shard; null when there is none. */
+  private async shardRecord<T>(kind: "k" | "p", name: string) {
+    const hash = fnv1a64(name);
+    const dir = `${this.#base}/${kind}`;
+    const shard = await fetchRecord<Shard<T>>(
+      `${dir}/${hash.slice(0, 2)}.json`,
+    );
+    // Own-property check: a name like "constructor" must not hit the prototype.
+    if (!shard || !Object.hasOwn(shard, name)) return null;
+    const record = shard[name];
+    return record === 1 ? fetchRecord<T>(`${dir}/${hash}.json`) : record;
+  }
+
   private keyRecord(key: string) {
-    return fetchRecord<KeyRecord>(`${this.#base}/k/${fnv1a64(key)}.json`);
+    return this.shardRecord<KeyRecord>("k", key);
   }
 
   private pathRecord(path: string) {
-    return fetchRecord<PathRecord>(`${this.#base}/p/${fnv1a64(path)}.json`);
+    return this.shardRecord<PathRecord>("p", path);
   }
 
   async getPaths(build: string): Promise<string[]> {
@@ -180,7 +202,13 @@ export class RecordEngine implements Engine {
       ([from, to]) => ordinal >= from && ordinal <= to,
     );
     if (!record || !run) throw new Error(`${path} not found in ${build}`);
-    return record.plists[run[2]];
+    const plist = record.plists[run[2]];
+    if (typeof plist === "string") return plist;
+    const [flags, ...indexes] = plist;
+    return regen(
+      indexes.map((i) => record.pairs[i]),
+      flags,
+    );
   }
 
   /** Every build of the group, newest first, with whether `path` exists. */

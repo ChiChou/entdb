@@ -13,7 +13,7 @@ Web frontend for the Entitlement Database — browse iOS and macOS entitlements 
 
 Built as a static Next.js site deployed to GitHub Pages.
 
-It uses pre-built static KV format (on top of JSON) with HTTP Range requests.
+It reads precomputed JSON records from [entdb-data](https://github.com/ChiChou/entdb-data): one file per build, plus key and binary records packed into 256 shards per kind, so every query is one or two whole-file fetches. Binaries' entitlements are stored as deduplicated key/value pairs that rebuild the original XML byte for byte (`src/lib/engine/plist-xml.ts`).
 
 ## Related Repositories
 
