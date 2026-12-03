@@ -134,7 +134,9 @@ export default function BinaryDetail() {
       {/* Version history sidebar - on right */}
       {hasVersionHistory && (
         <aside className="lg:w-64 shrink-0 order-2 lg:order-last">
-          <div className="lg:sticky lg:top-4">
+          {/* Below the sticky header (as on the keys page), scrolling on
+              its own when the history is taller than the window. */}
+          <div className="lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
             <h3 className="text-sm font-semibold mb-3 text-muted-foreground">
               Version History ({availableHistory.length})
             </h3>
