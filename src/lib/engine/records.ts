@@ -1,7 +1,7 @@
 import { dataURL } from "@/lib/env";
 import type { OS } from "@/lib/types";
 import { type Pair, regen } from "./plist-xml";
-import type { Engine, PathHistory } from "./types";
+import type { BuildStats, Engine, PathHistory } from "./types";
 
 /**
  * Reads the precomputed JSON records produced by entdb-data's
@@ -224,5 +224,13 @@ export class RecordEngine implements Engine {
         available: runs.some(([from, to]) => ordinal >= from && ordinal <= to),
       }))
       .reverse();
+  }
+
+  async getStats(): Promise<BuildStats[]> {
+    const stats = await fetchRecord<{ builds: BuildStats[] }>(
+      `${this.#base}/stats.json`,
+    );
+    if (!stats) throw new Error(`No stats for ${this.#base}`);
+    return stats.builds;
   }
 }
