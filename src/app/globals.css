@@ -200,3 +200,31 @@
 .plist-code .linked-key a {
     color: var(--primary);
 }
+
+/*
+ * A value row's … button shows only when some chips are hidden, in CSS: the
+ * chip box (overflow: hidden, so a scroll container) has a scroll timeline,
+ * which is active only when there is something to scroll, i.e. chips wrapped
+ * onto the hidden second line. The animation that makes the button visible
+ * runs only while that timeline is active. Browsers without scroll-driven
+ * animations always show the button.
+ */
+@supports (animation-timeline: scroll()) {
+    .value-row {
+        timeline-scope: --value-chips;
+    }
+    .value-chips {
+        scroll-timeline: --value-chips block;
+    }
+    .value-more {
+        visibility: hidden;
+        animation: value-more-show linear both;
+        animation-timeline: --value-chips;
+    }
+}
+@keyframes value-more-show {
+    from,
+    to {
+        visibility: visible;
+    }
+}

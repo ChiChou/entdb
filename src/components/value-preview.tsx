@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
 
 import {
   Popover,
@@ -13,74 +13,6 @@ import { cn } from "@/lib/utils";
 const TITLE_LIMIT = 4000;
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base" });
-
-/**
- * Overflow counting (+N), batched across every row. A row's chips wrap onto
- * a hidden second line; after layout we count those and end the chip box at
- * the last visible chip so +N follows it. Done per row, each measure (reset
- * width, read, set width) forced its own layout: ~900 layouts per resize or
- * filter change. Here all rows reset, then all read, then all write, in one
- * frame: one forced layout for the whole tree.
- */
-interface Target {
-  box: HTMLElement;
-  setHidden: (hidden: number) => void;
-}
-
-/** Room kept after the last visible chip for the +N button. */
-const MORE_RESERVE = 48;
-
-const targets = new Map<Element, Target>();
-let pending: Set<Target> | null = null;
-let observer: ResizeObserver | null = null;
-
-function measureAll() {
-  const batch = pending ? [...pending] : [];
-  pending = null;
-  for (const { box } of batch) box.style.width = "";
-  const results = batch.map(({ box }) => {
-    const items = [...box.children];
-    if (items.length < 2) return null;
-    const rects = items.map((el) => el.getBoundingClientRect());
-    const top = rects[0].top;
-    if (rects.every((r) => r.top === top)) return null;
-    // Some chips wrapped: keep those that fit with room for +N.
-    const limit = box.getBoundingClientRect().right - MORE_RESERVE;
-    const visible = Math.max(
-      1,
-      rects.findIndex((r) => r.top !== top || r.right > limit),
-    );
-    const left = box.getBoundingClientRect().left;
-    return {
-      hidden: items.length - visible,
-      width: Math.ceil(rects[visible - 1].right - left),
-    };
-  });
-  batch.forEach(({ box, setHidden }, i) => {
-    const result = results[i];
-    box.style.width = result ? `${result.width}px` : "";
-    setHidden(result?.hidden ?? 0);
-  });
-}
-
-function schedule(target: Target) {
-  if (!pending) {
-    pending = new Set();
-    requestAnimationFrame(measureAll);
-  }
-  pending.add(target);
-}
-
-/** One observer for every row; its callback batches all resized rows. */
-function sharedObserver() {
-  observer ??= new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const target = targets.get(entry.target);
-      if (target) schedule(target);
-    }
-  });
-  return observer;
-}
 
 function titleFor(value: unknown) {
   const json = JSON.stringify(value, null, 2);
@@ -148,32 +80,7 @@ export function ValuePreview({
   let body: React.ReactNode;
   /** Every item, for the overflow menu. */
   let all: React.ReactNode = null;
-  let count: number | null = null;
-  const outer = useRef<HTMLSpanElement>(null);
-  const chips = useRef<HTMLSpanElement>(null);
-  // Chips wrapped onto the hidden second line, counted after layout.
-  const [hidden, setHidden] = useState(0);
-
-  useLayoutEffect(() => {
-    const el = outer.current;
-    const box = chips.current;
-    if (!el || !box) return;
-    const target: Target = { box, setHidden };
-    targets.set(el, target);
-    sharedObserver().observe(el);
-    return () => {
-      targets.delete(el);
-      observer?.unobserve(el);
-      pending?.delete(target);
-    };
-  }, []);
-  // The chips changed (value, or filter hits moving first): re-measure.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: triggers only
-  useLayoutEffect(() => {
-    const target = outer.current && targets.get(outer.current);
-    if (target) schedule(target);
-  }, [value, highlight]);
-
+  let count = 1;
   if (isList || isDict) {
     // Nested arrays/dicts show as JSON and aren't atoms, so not pickable.
     const items = isList
@@ -213,35 +120,34 @@ export function ValuePreview({
 
   return (
     <span
-      ref={outer}
       className={cn(
-        "flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground",
+        "value-row flex min-w-0 items-center gap-1 font-mono text-xs text-muted-foreground",
         className,
       )}
     >
       {/* Chips that don't fit wrap onto a hidden second line, so none is
-          cut mid-word; the +N menu right after the last one lists them all. */}
+          cut mid-word. The … button lists them all; CSS shows it only when
+          some are hidden (see .value-more in globals.css). */}
       <span
-        ref={chips}
-        className="flex h-5 min-w-0 flex-wrap items-center gap-1 overflow-hidden"
+        className="value-chips flex h-5 min-w-0 flex-wrap items-center gap-1 overflow-hidden"
         title={titleFor(value)}
       >
         {body}
       </span>
-      {count !== null && hidden > 0 && (
+      {count > 1 && (
         <Popover>
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex h-5 shrink-0 items-center rounded px-1.5 tabular-nums text-muted-foreground ring-1 ring-inset ring-border transition-colors hover:bg-accent hover:text-foreground"
+              className="value-more inline-flex h-5 shrink-0 items-center rounded px-1 text-muted-foreground ring-1 ring-inset ring-border transition-colors hover:bg-accent hover:text-foreground"
               aria-label={`Show all ${count} ${noun}`}
-              title={`${hidden} more of ${count} ${noun}`}
+              title={`Show all ${count} ${noun}`}
             >
-              +{hidden}
+              <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
           </PopoverTrigger>
           <PopoverContent
-            align="start"
+            align="end"
             className="max-h-80 w-auto max-w-[min(36rem,90vw)] overflow-y-auto p-2 font-mono text-xs"
           >
             <p className="mb-1.5 px-0.5 font-sans text-muted-foreground">

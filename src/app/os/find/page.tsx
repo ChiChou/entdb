@@ -201,13 +201,13 @@ export default function FindByKey() {
   );
   const hasValues = allValues.length > 0 && uniformValue === undefined;
 
-  const setSelectedAtoms = (atoms: string[]) => {
+  const setSelectedAtoms = useCallback((atoms: string[]) => {
     setSelectedAtomsState(atoms);
     const next = new URLSearchParams(window.location.search);
     next.delete("v");
     for (const atom of atoms) next.append("v", atom);
     window.history.replaceState(null, "", `?${next.toString()}`);
-  };
+  }, []);
 
   const showChanges = changesOnly && diffReady;
 
@@ -281,6 +281,22 @@ export default function FindByKey() {
   const compareOs = activeCompare
     ? `${group}/${versionTag(activeCompare)}`
     : os;
+
+  // Stable props for the (memoized) tree: inline functions made every
+  // render, e.g. each keystroke in the filter, re-render all of its rows.
+  const osFor = useCallback(
+    (path: string) => (statusOf(path) === "removed" ? compareOs : undefined),
+    [compareOs, statusOf],
+  );
+  const pickValue = useCallback(
+    (atom: string) =>
+      setSelectedAtoms(
+        selectedAtoms.includes(atom)
+          ? selectedAtoms.filter((a) => a !== atom)
+          : [...selectedAtoms, atom],
+      ),
+    [selectedAtoms, setSelectedAtoms],
+  );
 
   /** Keys page at namespace `ns`, keeping an active comparison. */
   const keysUrl = (ns: string) => {
@@ -608,18 +624,10 @@ export default function FindByKey() {
           list={list}
           expandAll={expandAll}
           status={diffReady ? statusOf : undefined}
-          osFor={(path) =>
-            statusOf(path) === "removed" ? compareOs : undefined
-          }
+          osFor={osFor}
           valueFor={hasValues ? valueFor : undefined}
           highlight={selectedAtoms}
-          onPickValue={(atom) =>
-            setSelectedAtoms(
-              selectedAtoms.includes(atom)
-                ? selectedAtoms.filter((a) => a !== atom)
-                : [...selectedAtoms, atom],
-            )
-          }
+          onPickValue={pickValue}
         />
       )}
     </div>
