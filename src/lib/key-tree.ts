@@ -86,18 +86,23 @@ export function inNamespace(key: string, ns: string) {
   return ns === "" || key.startsWith(`${ns}.`);
 }
 
-/** The node for `ns`, or undefined when it isn't shown in the tree. */
-export function findNamespace(
+/**
+ * The deepest node shown in the tree that contains `ns`: `ns` itself, or
+ * the nearest ancestor when `ns` is folded away (fewer than `minGroup` keys,
+ * or none matching a filter); the root when nothing else contains it.
+ */
+export function nearestNamespace(
   tree: NamespaceNode,
   ns: string,
-): NamespaceNode | undefined {
-  if (tree.ns === ns) return tree;
-  for (const child of tree.children) {
-    if (ns === child.ns || ns.startsWith(`${child.ns}.`)) {
-      return findNamespace(child, ns);
-    }
+): NamespaceNode {
+  let node = tree;
+  for (;;) {
+    const next = node.children.find(
+      (child) => ns === child.ns || ns.startsWith(`${child.ns}.`),
+    );
+    if (!next) return node;
+    node = next;
   }
-  return undefined;
 }
 
 /** Nodes from the root down to `ns` (inclusive), as shown in the tree. */

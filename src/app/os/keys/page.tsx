@@ -34,9 +34,9 @@ import {
   type NamespaceNode,
   allNamespaces,
   buildNamespaceTree,
-  findNamespace,
   inNamespace,
   namespacePath,
+  nearestNamespace,
 } from "@/lib/key-tree";
 import { compareOSVersion, matchesVersion, versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
@@ -550,8 +550,10 @@ export default function Keys() {
     // narrow screens.
     window.scrollTo({ top: 0 });
   }, []);
-  // A namespace with no (matching) keys falls back to all keys.
-  const activeNs = findNamespace(keyTree, selectedNs) ? selectedNs : "";
+  // A namespace the tree doesn't show (too few keys, e.g. linked from a
+  // key's page, or none matching the filter) falls back to its nearest
+  // shown ancestor.
+  const activeNs = nearestNamespace(keyTree, selectedNs).ns;
   const activePath = namespacePath(keyTree, activeNs);
 
   // Explicit open/closed choices override the defaults.
