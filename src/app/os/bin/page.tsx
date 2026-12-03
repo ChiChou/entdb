@@ -17,6 +17,7 @@ import { withBase } from "@/lib/env";
 import { createEngine } from "@/lib/engine";
 import type { PathHistory } from "@/lib/engine/types";
 import { disclosureListKeyDown } from "@/lib/arrow-nav";
+import { navigate } from "@/lib/navigate";
 import { indentPlist, normalizePlist } from "@/lib/plist";
 
 export default function BinaryDetail() {
@@ -55,7 +56,10 @@ export default function BinaryDetail() {
     } else {
       newParams.delete("diff");
     }
-    router.replace(`/os/bin?${newParams.toString()}`, { scroll: false });
+    navigate(router, `/os/bin?${newParams.toString()}`, {
+      replace: true,
+      scroll: false,
+    });
   };
 
   useEffect(() => {
@@ -123,7 +127,8 @@ export default function BinaryDetail() {
   }, [availableHistory]);
 
   const switchVersion = (versionTag: string) => {
-    router.push(
+    navigate(
+      router,
       `/os/bin?os=${encodeURIComponent(group + "/" + versionTag)}&path=${encodeURIComponent(path!)}`
     );
   };

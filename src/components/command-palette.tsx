@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog";
 import { createEngine } from "@/lib/engine";
 import { basePath, dataURL } from "@/lib/env";
+import { navigate } from "@/lib/navigate";
 import type { OS } from "@/lib/types";
 
 /**
@@ -114,7 +115,7 @@ export function CommandPalette({
 
   const go = (href: string) => {
     setOpen(false);
-    router.push(href);
+    navigate(router, href);
   };
 
   /**
@@ -190,7 +191,7 @@ export function CommandPalette({
               )}
               <CommandItem
                 value="Time Machine"
-                keywords={["history", "timeline", "trends", "changes", "explore"]}
+                keywords={["history", "timeline", "trends", "changes"]}
                 onSelect={() => go("/time-machine")}
               >
                 <History />

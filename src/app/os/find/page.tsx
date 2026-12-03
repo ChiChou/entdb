@@ -35,6 +35,7 @@ import {
   keysPageFor,
   requestScrollRestore,
 } from "@/lib/key-navigation";
+import { navigate } from "@/lib/navigate";
 import { compareOSVersion, matchesVersion, versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -275,7 +276,10 @@ export default function FindByKey() {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(name, value);
     else next.delete(name);
-    router.replace(`/os/find?${next.toString()}`, { scroll: false });
+    navigate(router, `/os/find?${next.toString()}`, {
+      replace: true,
+      scroll: false,
+    });
   };
 
   const setChangesOnly = (value: boolean) => {

@@ -15,6 +15,7 @@ import { BetaBadge } from "@/components/beta-badge";
 import { VERSION_PICKER_ATTR } from "@/components/keyboard-shortcuts";
 import { createEngine } from "@/lib/engine";
 import { basePath } from "@/lib/env";
+import { navigate } from "@/lib/navigate";
 import type { OS } from "@/lib/types";
 
 function compareVersion(a: string, b: string) {
@@ -75,7 +76,7 @@ export function VersionSwitcher({ currentOs }: { currentOs: string }) {
     const pathWithoutBase = pathname.startsWith(basePath)
       ? pathname.slice(basePath.length)
       : pathname;
-    router.push(`${pathWithoutBase}?${newParams.toString()}`);
+    navigate(router, `${pathWithoutBase}?${newParams.toString()}`);
     setOpen(false);
     setFilter("");
   };

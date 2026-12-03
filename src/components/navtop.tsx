@@ -1,11 +1,11 @@
 "use client";
 
+import { goHome } from "@/lib/navigate";
 import { Folder, History, Key, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { goHome } from "@/lib/go-home";
 import { HEADER_PORTAL_ID, HEADER_PORTAL_LEFT_ID } from "./header-portal";
 import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { VersionSwitcher } from "./version-switcher";

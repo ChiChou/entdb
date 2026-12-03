@@ -31,6 +31,7 @@ import { createEngine } from "@/lib/engine";
 import { basePath } from "@/lib/env";
 import { disclosureListKeyDown } from "@/lib/arrow-nav";
 import { takeScrollRestore } from "@/lib/key-navigation";
+import { navigate } from "@/lib/navigate";
 import {
   type NamespaceNode,
   allNamespaces,
@@ -588,14 +589,17 @@ export default function Keys() {
     } else {
       newParams.delete("diff");
     }
-    router.replace(`/os/keys?${newParams.toString()}`, { scroll: false });
+    navigate(router, `/os/keys?${newParams.toString()}`, {
+      replace: true,
+      scroll: false,
+    });
   };
 
   const switchVersion = (version: OS) => {
     const newParams = new URLSearchParams(params.toString());
     newParams.set("os", `${group}/${versionTag(version)}`);
     newParams.delete("diff");
-    router.push(`/os/keys?${newParams.toString()}`);
+    navigate(router, `/os/keys?${newParams.toString()}`);
   };
 
   const groupedVersions = useMemo(() => {

@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { navigate } from "@/lib/navigate";
 
 /**
  * Site-wide shortcuts, mounted once in the header:
@@ -137,7 +138,7 @@ export function KeyboardShortcuts({ os }: { os: string }) {
                 : null;
         if (target) {
           event.preventDefault();
-          router.push(target);
+          navigate(router, target);
           return;
         }
       }

@@ -5,13 +5,14 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useDebounce } from "use-debounce";
 
 import { basePath } from "@/lib/env";
+import { navigate } from "@/lib/navigate";
 
 /**
  * Debounced text filter that mirrors its value into a URL query param.
  *
  * - Initializes the keyword from the param so deep links open pre-filtered.
  * - Debounces, so rapid typing ("c" → "co" → "com") only writes the URL once.
- * - Uses router.replace (not push), so intermediate filter states don't
+ * - Replaces (not pushes), so intermediate filter states don't
  *   pollute browser history.
  */
 export function useQueryFilter(param = "q", delay = 300) {
@@ -45,7 +46,10 @@ export function useQueryFilter(param = "q", delay = 300) {
       basePath && pathname.startsWith(basePath)
         ? pathname.slice(basePath.length)
         : pathname;
-    router.replace(query ? `${path}?${query}` : path, { scroll: false });
+    navigate(router, query ? `${path}?${query}` : path, {
+      replace: true,
+      scroll: false,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedKeyword]);
 
