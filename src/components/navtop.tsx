@@ -54,6 +54,8 @@ function OSBreadcrumb({
       <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30 shrink-0">
         <Link
           href={`/os/keys?os=${os}`}
+          aria-label="Keys"
+          title="Entitlement keys"
           className={`flex items-center gap-1 px-2 py-1 text-sm rounded-md transition-colors whitespace-nowrap ${
             currentPage === "keys"
               ? "bg-background text-foreground shadow-sm font-medium"
@@ -65,6 +67,8 @@ function OSBreadcrumb({
         </Link>
         <Link
           href={`/os/files?os=${os}`}
+          aria-label="Files"
+          title="Binaries by path"
           className={`flex items-center gap-1 px-2 py-1 text-sm rounded-md transition-colors whitespace-nowrap ${
             currentPage === "files"
               ? "bg-background text-foreground shadow-sm font-medium"

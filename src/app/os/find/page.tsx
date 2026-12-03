@@ -16,7 +16,6 @@ import Link from "next/link";
 import { redirect, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { BetaBadge } from "@/components/beta-badge";
 import { ExpandAllToggle } from "@/components/expand-all-toggle";
 import FileSystem, { type PathStatus } from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
@@ -379,28 +378,36 @@ export default function FindByKey() {
           they were (namespace, filter, comparison, scroll). */}
       <nav
         aria-label="Breadcrumb"
-        className="mb-1.5 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm"
+        // One line: a long namespace ends in an ellipsis (full name in its
+        // title) rather than wrapping away from its chevron.
+        className="mb-1.5 flex min-w-0 items-center gap-x-1 text-sm"
       >
         <Link
           href={backUrl}
           onClick={returnToKeys}
           aria-label="Back to keys"
           title="Back to keys"
-          className="mr-1 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          className="mr-1 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
         </Link>
         {crumbs.map((crumb, i) => (
-          <span key={crumb.ns || "(all)"} className="flex items-center gap-1">
+          <span
+            key={crumb.ns || "(all)"}
+            className={cn(
+              "flex min-w-0 items-center gap-1",
+              i < crumbs.length - 1 && "shrink-0",
+            )}
+          >
             {i > 0 && (
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" />
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
             )}
             <Link
               href={crumb.ns === backNs ? backUrl : keysUrl(crumb.ns)}
               onClick={crumb.ns === backNs ? returnToKeys : undefined}
               title={crumb.ns || "All keys"}
               className={cn(
-                "rounded px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+                "truncate rounded px-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
                 crumb.ns && "font-mono",
               )}
             >
@@ -441,32 +448,25 @@ export default function FindByKey() {
           </button>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-sm sm:ml-auto sm:justify-end">
+          {/* The version is in the header's switcher; not repeated here. */}
           {!loading && (
             <span className="tabular-nums text-muted-foreground">
               {isFiltering ? `${list.length} of ${paths.length}` : paths.length}{" "}
               {paths.length === 1 ? "binary" : "binaries"}
-              {currentVersion && (
-                <>
-                  {" "}
-                  in {currentVersion.version}
-                  {currentVersion.beta && (
-                    <span className="ml-1 align-middle">
-                      <BetaBadge />
-                    </span>
-                  )}
-                </>
-              )}
-              {uniformValue !== undefined && (
-                <>
-                  , all{" "}
-                  <code className="rounded bg-muted px-1 font-mono text-xs text-foreground">
-                    {typeof uniformValue === "string"
-                      ? `"${uniformValue}"`
-                      : atomOf(uniformValue)}
-                  </code>
-                </>
-              )}
+            </span>
+          )}
+          {!loading && uniformValue !== undefined && (
+            <span
+              className="inline-flex items-center gap-1.5 text-muted-foreground"
+              title="Every binary has this value"
+            >
+              all
+              <code className="rounded bg-value/8 px-1.5 font-mono text-xs leading-5 text-value ring-1 ring-inset ring-value/15">
+                {typeof uniformValue === "string"
+                  ? `"${uniformValue}"`
+                  : atomOf(uniformValue)}
+              </code>
             </span>
           )}
 

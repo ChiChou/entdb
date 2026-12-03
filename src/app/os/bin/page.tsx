@@ -229,9 +229,25 @@ export default function BinaryDetail() {
 
       {/* Main content */}
       <main className="flex-1 min-w-0 space-y-4">
-        <p className="truncate text-muted-foreground" title={path || ""}>
-          <code className="text-sm">{path}</code>
-        </p>
+        {/* The path, with the XML's actions on its row: floating over the
+            code block they pushed its first line down. */}
+        <div className="flex items-center gap-3">
+          <p
+            className="min-w-0 flex-1 truncate text-muted-foreground"
+            title={path || ""}
+          >
+            <code className="text-sm">{path}</code>
+          </p>
+          {!loading && !compareWith && xml && (
+            <div className="flex shrink-0 gap-1">
+              <CopyButton text={xml} label="Copy XML" />
+              <DownloadButton
+                content={rawXml}
+                filename={`${path?.split("/").pop() || "entitlements"}.plist`}
+              />
+            </div>
+          )}
+        </div>
 
         {loading && (
           <div className="space-y-2">
@@ -254,14 +270,7 @@ export default function BinaryDetail() {
         )}
 
         {!loading && !compareWith && xml && (
-          <div className="relative">
-            <div className="absolute right-2 top-2 z-10 flex gap-1">
-              <CopyButton text={xml} />
-              <DownloadButton
-                content={rawXml}
-                filename={`${path?.split("/").pop() || "entitlements"}.plist`}
-              />
-            </div>
+          <div>
             <SyntaxHighlighter
               language="xml"
               showLineNumbers={true}

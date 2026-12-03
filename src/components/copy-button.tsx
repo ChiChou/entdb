@@ -1,10 +1,16 @@
 "use client";
 
+import { Check, Copy } from "lucide-react";
 import { useState } from "react";
-import { Copy, Check } from "lucide-react";
 import { Button } from "./ui/button";
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({
+  text,
+  label = "Copy",
+}: {
+  text: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -15,11 +21,19 @@ export function CopyButton({ text }: { text: string }) {
 
   return (
     <Button
+      type="button"
       variant="outline"
+      size="sm"
       onClick={handleCopy}
-      className={copied ? "text-green-600 border-green-600" : ""}
+      title={copied ? "Copied" : label}
+      className={`h-7 gap-1.5 px-2 text-xs ${copied ? "text-green-600 border-green-600" : ""}`}
     >
-      {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+      {copied ? (
+        <Check className="h-3.5 w-3.5" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
+      {copied ? "Copied" : label}
     </Button>
   );
 }

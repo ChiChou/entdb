@@ -40,7 +40,8 @@ export function DiffViewer({
   if (!hasChanges) {
     return (
       <div className="text-sm text-gray-500 dark:text-gray-400 p-4 border rounded-lg">
-        No changes between versions
+        No changes between {oldLabel.split("_")[0]} and{" "}
+        {newLabel.split("_")[0]}.
       </div>
     );
   }
