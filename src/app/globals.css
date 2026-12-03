@@ -306,6 +306,14 @@
     /* Steep: only the nearest layers behind read; deeper ones are a hint. */
     opacity: clamp(0, min(calc(1 - var(--d) * 0.28), calc(1 + var(--d) * 2.5)), 1);
 }
+/* A layer behind answers the pointer: it brightens, as it would come
+   forward on a click. */
+.depth-behind > * {
+    transition: filter 150ms;
+}
+.depth-behind:hover > * {
+    filter: brightness(1.6);
+}
 .depth-arrow {
     display: grid;
     place-items: center;

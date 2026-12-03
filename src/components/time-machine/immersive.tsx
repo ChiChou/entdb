@@ -308,6 +308,8 @@ function Scene({
         );
         onIndex(current.current);
       }}
+      // A card tapped on a row behind: that very build.
+      onPick={(build) => onIndex(Number(build))}
       itemKey={(p) => planes[p].major}
       ticks={ticks}
       // In the free area (below the top bar, right of the version scrub,
@@ -451,6 +453,7 @@ function VersionStack({
         {members.map((i) => (
           <BuildCard
             key={i}
+            index={i}
             group={group}
             os={builds[i]}
             stats={stats[i]}
@@ -467,6 +470,7 @@ function VersionStack({
 
 /** One build, all cards alike: version, build, and its keys and files as links. */
 function BuildCard({
+  index,
   group,
   os,
   stats,
@@ -475,6 +479,8 @@ function BuildCard({
   interactive,
   onSelect,
 }: {
+  /** The build's index (picked when tapped on a row behind). */
+  index: number;
   group: string;
   os: OS;
   stats: BuildStats;
@@ -491,6 +497,7 @@ function BuildCard({
     // keyboard actions.
     // biome-ignore lint/a11y/useKeyWithClickEvents: see above
     <div
+      data-depth-pick={index}
       onClick={onSelect}
       className={cn(
         "flex flex-col gap-3 rounded-2xl border bg-card/95 px-6 py-5 shadow-2xl transition-colors",

@@ -262,6 +262,7 @@ export function DepthStack({
   itemKey,
   ticks,
   onSide,
+  onPick,
   label,
   valueText,
   renderItem,
@@ -279,6 +280,9 @@ export function DepthStack({
   ticks: DepthTick[];
   /** ←/→ and horizontal swipes, e.g. within the front item. */
   onSide?: (step: 1 | -1) => void;
+  /** A click on a layer behind, on an element marked
+   *  `data-depth-pick="value"`: called with the value instead of onIndex. */
+  onPick?: (value: string) => void;
   label: string;
   valueText: string;
   renderItem: (i: number, active: boolean) => React.ReactNode;
@@ -355,14 +359,33 @@ export function DepthStack({
         }}
       >
         {visible.map((i) => (
+          // A layer behind is a target too: a click or tap brings it to the
+          // front, on the part tapped if it is marked `data-depth-pick`
+          // (see onPick); its own links wait until then. Not the newer layer just
+          // passed: invisible, it sits in front of everything. Keyboard
+          // users have ↑/↓ and the timeline.
           <div
             key={itemKey(i)}
             className={cn(
               "depth-window absolute",
-              i !== index && "pointer-events-none",
+              i > index && "pointer-events-none",
+              i < index && "depth-behind cursor-pointer",
             )}
             style={{ ["--i" as string]: String(i) }}
             aria-hidden={i !== index}
+            onClickCapture={
+              i < index
+                ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const pick = (event.target as Element)
+                      .closest("[data-depth-pick]")
+                      ?.getAttribute("data-depth-pick");
+                    if (pick && onPick) onPick(pick);
+                    else onIndex(i);
+                  }
+                : undefined
+            }
           >
             {renderItem(i, i === index)}
           </div>
