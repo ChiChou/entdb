@@ -234,3 +234,76 @@
         visibility: visible;
     }
 }
+
+/* Chart series colour (dataviz reference palette, slot 1 blue; the dark
+   step is chosen for the dark surface, not flipped). */
+:root {
+    --viz-1: #257de0;
+}
+.dark {
+    --viz-1: #338ced;
+}
+
+/*
+ * Depth stack (Time Machine page, home 3D view): windows receding in depth,
+ * one per release. The world carries --cam (the camera, in releases); each
+ * window its --i. Older releases lie behind: their distance (--d) pushes
+ * them back and up, so the past climbs away behind the present; windows
+ * fade with distance, and newer ones (passed) vanish quickly.
+ */
+.depth-scene {
+    perspective: 1200px;
+    perspective-origin: 50% 0%;
+    background:
+        radial-gradient(ellipse 80% 60% at 50% 110%, color-mix(in oklch, var(--primary) 22%, transparent), transparent 70%),
+        linear-gradient(to bottom, color-mix(in oklch, var(--background) 70%, black), var(--background));
+}
+/* A field of stars, drawn with gradients (no image). Static and no larger
+   than its box: an endlessly animated, oversized layer under the 3D scene
+   kept the compositor busy and cost tens of MB of GPU memory. */
+.depth-stars {
+    position: absolute;
+    inset: 0;
+    background-image:
+        radial-gradient(1px 1px at 12% 18%, var(--foreground), transparent),
+        radial-gradient(1px 1px at 33% 72%, var(--foreground), transparent),
+        radial-gradient(1.5px 1.5px at 58% 26%, var(--foreground), transparent),
+        radial-gradient(1px 1px at 78% 64%, var(--foreground), transparent),
+        radial-gradient(1px 1px at 91% 12%, var(--foreground), transparent),
+        radial-gradient(1.5px 1.5px at 46% 48%, var(--foreground), transparent),
+        radial-gradient(1px 1px at 67% 88%, var(--foreground), transparent),
+        radial-gradient(1px 1px at 22% 92%, var(--foreground), transparent);
+    background-size: 260px 260px;
+    opacity: 0.35;
+}
+:root:not(.dark) .depth-stars {
+    opacity: 0.12;
+}
+.depth-world {
+    transform-style: preserve-3d;
+}
+.depth-window {
+    --d: calc(var(--cam) - var(--i));
+    /* Anchored at its left edge: layers line up on the left as they recede. */
+    transform: translate(0, -50%)
+        translate3d(0, calc(var(--d) * -64px), calc(var(--d) * -380px));
+    /* Steep: only the nearest layers behind read; deeper ones are a hint. */
+    opacity: clamp(0, min(calc(1 - var(--d) * 0.28), calc(1 + var(--d) * 2.5)), 1);
+}
+.depth-arrow {
+    display: grid;
+    place-items: center;
+    height: 2rem;
+    width: 2rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background: color-mix(in oklch, var(--background) 70%, transparent);
+    color: var(--muted-foreground);
+}
+.depth-arrow:hover:not(:disabled) {
+    color: var(--foreground);
+    background: var(--accent);
+}
+.depth-arrow:disabled {
+    opacity: 0.35;
+}

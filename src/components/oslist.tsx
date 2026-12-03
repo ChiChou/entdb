@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { ArrowRight, History, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -318,10 +318,28 @@ export default function OSList() {
             ))}
           </div>
 
-          {isFiltering && (
+          {isFiltering ? (
             <div className="mb-3 text-sm text-muted-foreground">
               {filteredCount} of {totalCount} builds
             </div>
+          ) : (
+            // The way into the Time Machine (a full-screen journey through
+            // every release), in its starfield.
+            <Link
+              href="/time-machine"
+              className="depth-scene group relative mb-6 flex items-center gap-4 overflow-hidden rounded-xl border px-5 py-4 transition-colors hover:border-primary/50"
+            >
+              <span className="depth-stars" aria-hidden="true" />
+              <History className="relative h-6 w-6 shrink-0 text-primary" />
+              <span className="relative flex-1">
+                <span className="block font-semibold">Time Machine</span>
+                <span className="block text-sm text-muted-foreground">
+                  Travel through every release in 3D: what each one added
+                  and removed, and how the platforms grew.
+                </span>
+              </span>
+              <ArrowRight className="relative h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
+            </Link>
           )}
 
           {filteredGroups.map((group) => {

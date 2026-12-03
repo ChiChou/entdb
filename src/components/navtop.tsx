@@ -1,10 +1,11 @@
 "use client";
 
-import { Folder, Key, Moon, Sun } from "lucide-react";
+import { Folder, History, Key, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { goHome } from "@/lib/go-home";
 import { HEADER_PORTAL_ID, HEADER_PORTAL_LEFT_ID } from "./header-portal";
 import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { VersionSwitcher } from "./version-switcher";
@@ -85,30 +86,36 @@ function OSBreadcrumb({
 
 function HomeControls() {
   const searchParams = useSearchParams();
-  const showAll = searchParams.get("view") === "all";
+  const view = searchParams.get("view");
+  const options = [
+    { href: "/", label: "Major Releases", active: !view },
+    { href: "/?view=all", label: "All Builds", active: view === "all" },
+  ];
 
   return (
     <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30">
-      <Link
-        href="/"
-        className={`px-3 py-1 text-sm rounded-md transition-colors ${
-          !showAll
-            ? "bg-background text-foreground shadow-sm font-medium"
-            : "text-muted-foreground hover:text-foreground"
-        }`}
-      >
-        Major Releases
-      </Link>
-      <Link
-        href="/?view=all"
-        className={`px-3 py-1 text-sm rounded-md transition-colors ${
-          showAll
-            ? "bg-background text-foreground shadow-sm font-medium"
-            : "text-muted-foreground hover:text-foreground"
-        }`}
-      >
-        All Builds
-      </Link>
+      {options.map(({ href, label, active }) => (
+        <Link
+          key={href}
+          href={href}
+          // "/" after a directly loaded /?view=…: see goHome().
+          onClick={
+            href === "/"
+              ? (event) => {
+                  if (goHome()) event.preventDefault();
+                }
+              : undefined
+          }
+          aria-current={active ? "page" : undefined}
+          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+            active
+              ? "bg-background text-foreground shadow-sm font-medium"
+              : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          {label}
+        </Link>
+      ))}
     </div>
   );
 }
@@ -174,6 +181,18 @@ export function NavTop() {
             />
           )}
           <div className="ml-auto flex items-center">
+            <Link
+              href="/time-machine"
+              aria-label="Time Machine"
+              title="Time Machine: entitlement history"
+              className={`p-2 rounded-md transition-colors shrink-0 ${
+                pathname.startsWith("/time-machine")
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              }`}
+            >
+              <History className="h-4 w-4" />
+            </Link>
             <KeyboardShortcuts os={os} />
             <ThemeToggle />
           </div>

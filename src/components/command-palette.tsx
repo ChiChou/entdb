@@ -3,6 +3,7 @@
 import {
   Braces,
   Folder,
+  History,
   Home,
   Keyboard,
   KeyRound,
@@ -187,6 +188,14 @@ export function CommandPalette({
                   </CommandItem>
                 </>
               )}
+              <CommandItem
+                value="Time Machine"
+                keywords={["history", "timeline", "trends", "changes", "explore"]}
+                onSelect={() => go("/time-machine")}
+              >
+                <History />
+                Time Machine
+              </CommandItem>
               <CommandItem
                 value="Keyboard shortcuts"
                 onSelect={() => {
