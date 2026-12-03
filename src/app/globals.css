@@ -228,16 +228,3 @@
         visibility: visible;
     }
 }
-
-/*
- * Off-screen value cells skip style, layout and paint (their chips, … button
- * and its animation are most of an expanded tree's DOM). Only the value cell:
- * content-visibility implies layout containment, which a subgrid row can't
- * have, and size-contained name cells would stop counting toward the name
- * column's width, so it would shift while scrolling. The value column's
- * width comes from its track, so only the height needs a placeholder.
- */
-.value-row {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto 1.25rem;
-}
