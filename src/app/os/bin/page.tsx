@@ -16,6 +16,7 @@ import { DiffViewer } from "@/components/diff-viewer";
 import { withBase } from "@/lib/env";
 import { createEngine } from "@/lib/engine";
 import type { PathHistory } from "@/lib/engine/types";
+import { disclosureListKeyDown } from "@/lib/arrow-nav";
 import { indentPlist, normalizePlist } from "@/lib/plist";
 
 export default function BinaryDetail() {
@@ -140,7 +141,7 @@ export default function BinaryDetail() {
             <h3 className="text-sm font-semibold mb-3 text-muted-foreground">
               Version History ({availableHistory.length})
             </h3>
-            <div className="space-y-1">
+            <div className="space-y-1" onKeyDown={disclosureListKeyDown}>
               {groupedHistory.map(([major, versions]) => (
                 <details
                   key={major}

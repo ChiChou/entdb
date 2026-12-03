@@ -133,6 +133,12 @@
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
     }
+    /* Items reached by the keyboard (j/k, arrows) scroll in below the
+       sticky site header, not under it. */
+    [data-nav-item] {
+        scroll-margin-top: 5rem;
+        scroll-margin-bottom: 0.5rem;
+    }
 }
 
 @layer base {

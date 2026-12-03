@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { useQueryFilter } from "@/hooks/use-query-filter";
+import { arrowNavigate } from "@/lib/arrow-nav";
 import { dataURL } from "@/lib/env";
 import type { Group, OS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -206,7 +207,8 @@ export default function OSList() {
   const isFiltering = debouncedKeyword.length > 0 || selectedPlatform !== null;
 
   return (
-    <div>
+    // Arrow keys move between the build cards by position (a grid).
+    <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
       {/* The filter is usable before the list loads (no header shift). */}
       <HeaderPortal>
         <div className="relative min-w-0 flex-1 sm:max-w-80">

@@ -19,6 +19,7 @@ import {
  * Site-wide shortcuts, mounted once in the header:
  *   /        focus the page filter      Esc   clear it, then leave it
  *   j / k    next / previous item       ?     this help
+ *   arrows   move within a list, grid or tree (see arrow-nav.ts)
  *   g h|k|f  go home / keys / files     v     version picker
  *                                       =     value filter (find page)
  *   ⌘⇧P / ⌘K command palette (desktop)
@@ -63,6 +64,11 @@ function clearInput(input: HTMLInputElement) {
 }
 
 function visible(el: HTMLElement) {
+  // checkVisibility also excludes content hidden by a closed <details>
+  // (laid out, but content-visibility: hidden, so it can't take focus).
+  if (typeof el.checkVisibility === "function") {
+    return el.checkVisibility({ contentVisibilityAuto: true });
+  }
   return el.offsetParent !== null || el.getClientRects().length > 0;
 }
 
@@ -254,6 +260,9 @@ const SHORTCUTS: { title: string; items: [string[], string][] }[] = [
     items: [
       [["j"], "Next item"],
       [["k"], "Previous item"],
+      [["↑", "↓", "←", "→"], "Move within a list or grid"],
+      [["Home", "End"], "First / last"],
+      [["PgUp", "PgDn"], "Page (table)"],
       [["Enter"], "Open"],
       [["⌘", "C"], "Copy focused key"],
     ],

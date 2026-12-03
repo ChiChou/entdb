@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { createEngine } from "@/lib/engine";
 import { basePath } from "@/lib/env";
+import { disclosureListKeyDown } from "@/lib/arrow-nav";
 import { takeScrollRestore } from "@/lib/key-navigation";
 import {
   type NamespaceNode,
@@ -191,7 +192,10 @@ function VersionHistoryPanel({
         <span className="text-xs text-muted-foreground">{versionsCount}</span>
       </div>
 
-      <div className={cn("mt-3 space-y-1", listClassName)}>
+      <div
+        className={cn("mt-3 space-y-1", listClassName)}
+        onKeyDown={disclosureListKeyDown}
+      >
         {groupedVersions.map(([major, groupVersions]) => (
           <details
             key={major}

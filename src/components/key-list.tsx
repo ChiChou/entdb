@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { type DisplayedKey, KeyLink } from "@/components/key-link";
+import { NAV_ITEM_ATTR } from "@/components/keyboard-shortcuts";
+import { arrowNavigate } from "@/lib/arrow-nav";
 
 /** Preferred column width: almost every full key fits on one line. */
 const TARGET_COLUMN_PX = 560;
@@ -48,8 +50,39 @@ export function KeyList({ entries }: { entries: DisplayedKey[] }) {
     blocks.push(entries.slice(i, i + blockSize));
   }
 
+  // Arrow keys: ↑/↓ read down a column and on to the next, ←/→ jump to the
+  // column beside. End may target a block not mounted yet: bring it in and
+  // focus its last key once it renders.
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const last = ref.current?.lastElementChild;
+    if (
+      event.key === "End" &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      last?.getAttribute("aria-hidden") === "true"
+    ) {
+      event.preventDefault();
+      last.scrollIntoView({ block: "end" });
+      let frames = 0;
+      const focusLast = () => {
+        const links = ref.current?.querySelectorAll<HTMLElement>(
+          `[${NAV_ITEM_ATTR}]`,
+        );
+        const block = ref.current?.lastElementChild;
+        if (block?.getAttribute("aria-hidden") !== "true" && links?.length) {
+          const target = links[links.length - 1];
+          target.focus();
+          target.scrollIntoView({ block: "nearest" });
+        } else if (frames++ < 30) requestAnimationFrame(focusLast);
+      };
+      requestAnimationFrame(focusLast);
+      return;
+    }
+    arrowNavigate(event, `[${NAV_ITEM_ATTR}]`, "columns");
+  };
+
   return (
-    <div ref={ref} className="space-y-1">
+    <div ref={ref} onKeyDown={onKeyDown} className="space-y-1">
       {blocks.map((block, i) => (
         <KeyBlock
           // Blocks are positional; keying by index keeps mounted blocks
