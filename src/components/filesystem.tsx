@@ -46,6 +46,20 @@ interface Marks {
 const MarksContext = createContext<Marks>({});
 const NO_HIGHLIGHT: readonly string[] = [];
 
+/**
+ * With values, the tree is one grid of two columns (name, values) that every
+ * level shares through subgrid, so values line up at any depth: an indented
+ * level's margin, padding and border come out of the name column only.
+ */
+const COLUMNS =
+  "grid grid-cols-1 sm:grid-cols-[fit-content(50%)_minmax(0,1fr)]";
+const SUBGRID = "col-span-full grid grid-cols-subgrid";
+
+/** SUBGRID when the tree shows values, else nothing. */
+function useSubgrid() {
+  return useContext(MarksContext).valueFor ? SUBGRID : "";
+}
+
 function countMarks(item: TreeWithFullPath, status: Marks["status"]) {
   let added = 0;
   let removed = 0;
@@ -98,10 +112,12 @@ const FileItem = memo(function FileItem({
   const marks = useContext(MarksContext);
   const mark = marks.status?.(fullPath);
   const linkOs = marks.osFor?.(fullPath) ?? os;
+  const columns = !!marks.valueFor;
   return (
     <div
       className={cn(
-        "flex items-center gap-2 py-1 px-1 rounded transition-colors",
+        "items-center py-1 px-1 rounded transition-colors",
+        columns ? SUBGRID : "flex gap-2",
         mark === "added"
           ? "bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:text-emerald-200 dark:hover:bg-emerald-950/50"
           : mark === "removed"
@@ -109,43 +125,43 @@ const FileItem = memo(function FileItem({
             : "hover:bg-accent",
       )}
     >
-      {mark ? (
-        <span
-          className={cn(
-            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-            mark === "removed"
-              ? "border-red-300/70 dark:border-red-700"
-              : "border-emerald-300/70 dark:border-emerald-700",
-          )}
-          title={mark === "removed" ? "Lost" : "Gained"}
-          aria-label={mark === "removed" ? "Lost" : "Gained"}
-        >
-          {mark === "removed" ? (
-            <Minus className="h-3 w-3" />
-          ) : (
-            <Plus className="h-3 w-3" />
-          )}
-        </span>
-      ) : (
-        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-      )}
-      <Link
-        data-nav-item
-        data-tree-row
-        href={`/os/bin?path=${encodeURIComponent(fullPath)}&os=${linkOs}`}
-        className={cn(
-          "font-mono text-sm hover:underline truncate",
-          marks.valueFor && "sm:max-w-[60%] sm:shrink-0",
-        )}
-        title={fullPath}
-      >
-        {name.includes("/") && (
-          <span className={mark ? "opacity-70" : "text-key-prefix"}>
-            {name.slice(0, name.lastIndexOf("/") + 1)}
+      {/* Icon and name: the first column. */}
+      <span className="flex min-w-0 items-center gap-2">
+        {mark ? (
+          <span
+            className={cn(
+              "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+              mark === "removed"
+                ? "border-red-300/70 dark:border-red-700"
+                : "border-emerald-300/70 dark:border-emerald-700",
+            )}
+            title={mark === "removed" ? "Lost" : "Gained"}
+            aria-label={mark === "removed" ? "Lost" : "Gained"}
+          >
+            {mark === "removed" ? (
+              <Minus className="h-3 w-3" />
+            ) : (
+              <Plus className="h-3 w-3" />
+            )}
           </span>
+        ) : (
+          <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
         )}
-        {name.slice(name.lastIndexOf("/") + 1)}
-      </Link>
+        <Link
+          data-nav-item
+          data-tree-row
+          href={`/os/bin?path=${encodeURIComponent(fullPath)}&os=${linkOs}`}
+          className="font-mono text-sm hover:underline truncate"
+          title={fullPath}
+        >
+          {name.includes("/") && (
+            <span className={mark ? "opacity-70" : "text-key-prefix"}>
+              {name.slice(0, name.lastIndexOf("/") + 1)}
+            </span>
+          )}
+          {name.slice(name.lastIndexOf("/") + 1)}
+        </Link>
+      </span>
       {marks.valueFor && (
         <ValuePreview
           value={marks.valueFor(fullPath)}
@@ -172,9 +188,10 @@ function Tree({
   const entries = Object.entries(item);
   const files = entries.filter(([, v]) => typeof v === "string");
   const folders = entries.filter(([, v]) => typeof v !== "string");
+  const subgrid = useSubgrid();
 
   return (
-    <ul className="space-y-0.5">
+    <ul className={cn("space-y-0.5", subgrid)}>
       {folders.map(([key, value]) => (
         <TreeFolder
           key={key}
@@ -186,7 +203,7 @@ function Tree({
         />
       ))}
       {files.map(([key, value]) => (
-        <li key={value as string}>
+        <li key={value as string} className={subgrid}>
           <FileItem name={key} fullPath={value as string} os={os} />
         </li>
       ))}
@@ -218,6 +235,7 @@ function TreeFolder({
   );
   const maxDepth = getMaxDepth(item);
   const isShallow = maxDepth === 0;
+  const subgrid = useSubgrid();
 
   useEffect(() => {
     if (expandAll !== null) {
@@ -226,13 +244,13 @@ function TreeFolder({
   }, [expandAll]);
 
   return (
-    <li>
-      <Collapsible open={open} onOpenChange={setOpen}>
+    <li className={subgrid}>
+      <Collapsible open={open} onOpenChange={setOpen} className={subgrid}>
         <CollapsibleTrigger
           data-nav-item
           data-tree-row
           data-tree-folder
-          className="flex items-center gap-2 py-1 pl-1 w-full hover:bg-accent rounded transition-colors text-left group outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="col-span-full flex items-center gap-2 py-1 pl-1 w-full hover:bg-accent rounded transition-colors text-left group outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {open ? (
             <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -255,13 +273,14 @@ function TreeFolder({
             </span>
           )}
         </CollapsibleTrigger>
-        <CollapsibleContent data-tree-content>
+        <CollapsibleContent data-tree-content className={subgrid}>
           <div
-            className={
+            className={cn(
               isShallow
                 ? "ml-6 mt-1 space-y-0.5"
-                : "ml-4 pl-2 border-l border-border"
-            }
+                : "ml-4 pl-2 border-l border-border",
+              subgrid,
+            )}
           >
             {isShallow ? (
               Object.entries(item).map(([key, value]) => (
@@ -363,7 +382,7 @@ const FileSystem = memo(function FileSystem({
   );
   return (
     <MarksContext.Provider value={marks}>
-      <div onKeyDown={onTreeKeyDown}>
+      <div onKeyDown={onTreeKeyDown} className={valueFor ? COLUMNS : undefined}>
         <Tree item={tree} os={os} depth={0} expandAll={expandAll} />
       </div>
     </MarksContext.Provider>
