@@ -84,7 +84,7 @@ export function ValueFilter({
           title="Filter by value (=)"
         >
           <Braces className="h-3.5 w-3.5" />
-          Value
+          Filter by value
           {selected.length > 0 && (
             <span className="rounded bg-primary px-1 tabular-nums text-[11px] leading-4 text-primary-foreground">
               {selected.length}

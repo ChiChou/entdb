@@ -25,7 +25,22 @@ export function ExpandAllToggle({
       className="h-7 gap-1.5 px-2 text-xs"
     >
       <Icon className="h-3.5 w-3.5" />
-      {open ? "Collapse all" : "Expand all"}
+      {/* Both labels share one grid cell, the other one invisible, so the
+          button keeps the longer label's width when toggled. */}
+      <span className="grid text-left">
+        <span
+          className={`col-start-1 row-start-1 ${open ? "invisible" : ""}`}
+          aria-hidden={open}
+        >
+          Expand all
+        </span>
+        <span
+          className={`col-start-1 row-start-1 ${open ? "" : "invisible"}`}
+          aria-hidden={!open}
+        >
+          Collapse all
+        </span>
+      </span>
     </Button>
   );
 }

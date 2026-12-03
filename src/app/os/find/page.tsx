@@ -7,9 +7,11 @@ import {
   CircleMinus,
   CirclePlus,
   Copy,
+  FolderTree,
   GitCompare,
   ListFilter,
   Search,
+  Table,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -17,6 +19,7 @@ import { redirect, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ExpandAllToggle } from "@/components/expand-all-toggle";
+import PathTable, { type TableSort } from "@/components/path-table";
 import FileSystem, { type PathStatus } from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
 import { Button } from "@/components/ui/button";
@@ -112,6 +115,34 @@ export default function FindByKey() {
   const [copied, setCopied] = useState(false);
   const [expandAll, setExpandAll] = useState<boolean | null>(null);
   const { keyword, setKeyword, debouncedKeyword } = useQueryFilter();
+  // Tree or table (?view=table), and the table's sort (?sort=…). Local
+  // state, written to the URL with replaceState like the other toggles.
+  const [view, setViewState] = useState<"tree" | "table">(() =>
+    params.get("view") === "table" ? "table" : "tree",
+  );
+  const [sort, setSortState] = useState<TableSort>(() => {
+    const value = params.get("sort");
+    return value === "-path" || value === "value" || value === "-value"
+      ? value
+      : "path";
+  });
+  const writeParam = useCallback((name: string, value: string | null) => {
+    const next = new URLSearchParams(window.location.search);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    window.history.replaceState(null, "", `?${next.toString()}`);
+  }, []);
+  const setView = (value: "tree" | "table") => {
+    setViewState(value);
+    writeParam("view", value === "table" ? "table" : null);
+  };
+  const setSort = useCallback(
+    (value: TableSort) => {
+      setSortState(value);
+      writeParam("sort", value === "path" ? null : value);
+    },
+    [writeParam],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -472,7 +503,9 @@ export default function FindByKey() {
               {paths.length === 1 ? "binary" : "binaries"}
             </span>
           )}
-          {!loading && uniformValue !== undefined && (
+          {/* The table has a Value column even when every value is the same,
+              so the summary is only for the tree. */}
+          {!loading && uniformValue !== undefined && view === "tree" && (
             <span
               className="inline-flex items-center gap-1.5 text-muted-foreground"
               title="Every binary has this value"
@@ -487,7 +520,32 @@ export default function FindByKey() {
           )}
 
           {!loading && list.length > 0 && (
-            <ExpandAllToggle expanded={expandAll} onChange={setExpandAll} />
+            <div
+              className="inline-flex rounded-md border border-border p-0.5"
+            >
+              {(
+                [
+                  ["tree", "Tree", FolderTree],
+                  ["table", "Table", Table],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={view === value}
+                  onClick={() => setView(value)}
+                  className={cn(
+                    "inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs transition-colors",
+                    view === value
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
 
           {!loading && hasValues && (
@@ -618,17 +676,36 @@ export default function FindByKey() {
             <p>No binaries match &quot;{keyword}&quot;</p>
           )}
         </div>
-      ) : (
-        <FileSystem
+      ) : view === "table" ? (
+        <PathTable
           os={os}
           list={list}
-          expandAll={expandAll}
+          sort={sort}
+          onSort={setSort}
           status={diffReady ? statusOf : undefined}
           osFor={osFor}
-          valueFor={hasValues ? valueFor : undefined}
+          valueFor={allValues.length > 0 ? valueFor : undefined}
           highlight={selectedAtoms}
           onPickValue={pickValue}
         />
+      ) : (
+        <>
+          {/* On its own line above the tree (not in the toolbar, where its
+              label changing width moved the controls after it). */}
+          <div className="mb-2">
+            <ExpandAllToggle expanded={expandAll} onChange={setExpandAll} />
+          </div>
+          <FileSystem
+            os={os}
+            list={list}
+            expandAll={expandAll}
+            status={diffReady ? statusOf : undefined}
+            osFor={osFor}
+            valueFor={hasValues ? valueFor : undefined}
+            highlight={selectedAtoms}
+            onPickValue={pickValue}
+          />
+        </>
       )}
     </div>
   );
