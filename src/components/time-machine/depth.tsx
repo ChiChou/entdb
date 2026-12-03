@@ -10,8 +10,9 @@
  *   world, eased toward the selected item every frame; each item derives its
  *   depth, rise and fade from --cam (globals.css, .depth-*). React
  *   re-renders only when the camera crosses an item.
- * - Trackpad / wheel: with `onSide`, vertical scrolls step `onSide` (down
- *   = +1) and horizontal swipes are ignored; without it, scrolls scrub
+ * - Trackpad / wheel / touch: with `onSide`, vertical scrolls step `onSide` (down
+ *   = +1) and horizontal ones are ignored (a touch swipe steps along either
+ *   axis, up or left = +1); without it, scrolls scrub
  *   through the stack, following the fingers, then settle on an item.
  * - Keyboard (the stack is a slider): ↑ newer, ↓ older, ←/→ to `onSide`
  *   (else older/newer), PageUp/PageDown between ticks, Home/End.
@@ -27,6 +28,8 @@ const EASE = 0.14; // per-frame approach to the target
 const PX_PER_ITEM = 140; // vertical trackpad travel for one item
 const PX_PER_SIDE = 90; // trackpad travel for one side step
 const SETTLE_MS = 160; // quiet time before snapping to an item
+const PX_PER_TOUCH = 56; // finger travel for one side step
+const TOUCH_SLOP = 8; // movement before a touch counts as a swipe
 
 /** Rendered: older items (the stack behind), newer ones (just passed). */
 const OLDER = 5;
@@ -137,6 +140,82 @@ function useDepthCamera({
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [onWheel]);
+
+  // The latest callbacks, read at call time: the listeners stay bound for
+  // the whole gesture (callers pass new functions on every render).
+  const latest = useRef({ onIndex, onSide });
+  latest.current = { onIndex, onSide };
+  // Touch: a swipe is a scroll. The first few pixels pick its axis; then
+  // up (or left) = older, like scrolling down, step by step as the finger
+  // travels. Without `onSide` it scrubs the stack and settles on lift.
+  useEffect(() => {
+    const el = scene.current;
+    if (!el) return;
+    let from: { x: number; y: number } | null = null;
+    let axis: "x" | "y" | null = null;
+    let travelled = 0;
+    const onStart = (event: TouchEvent) => {
+      // Panels scroll themselves; the timeline scrubs on its own.
+      const own = (event.target as Element).closest?.(
+        "[data-own-scroll], [data-timeline]",
+      );
+      if (own || event.touches.length !== 1) {
+        from = null;
+        return;
+      }
+      const t = event.touches[0];
+      from = { x: t.clientX, y: t.clientY };
+      axis = null;
+      travelled = 0;
+    };
+    const onMove = (event: TouchEvent) => {
+      if (!from || event.touches.length !== 1) return;
+      const t = event.touches[0];
+      const dx = from.x - t.clientX;
+      const dy = from.y - t.clientY;
+      if (!axis) {
+        if (Math.hypot(dx, dy) < TOUCH_SLOP) return;
+        axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
+      // The page itself never moves (no rubber band, no pull to refresh).
+      event.preventDefault();
+      const moved = axis === "x" ? dx : dy;
+      const delta = moved - travelled;
+      travelled = moved;
+      const { onSide: step } = latest.current;
+      if (step) {
+        side.current += delta;
+        while (Math.abs(side.current) >= PX_PER_TOUCH) {
+          const dir = side.current > 0 ? 1 : -1;
+          side.current -= dir * PX_PER_TOUCH;
+          step(dir);
+        }
+        return;
+      }
+      target.current = Math.min(
+        last,
+        Math.max(0, target.current - delta / PX_PER_ITEM),
+      );
+      run();
+    };
+    const onEnd = () => {
+      if (!from) return;
+      from = null;
+      side.current = 0;
+      if (!latest.current.onSide && axis)
+        latest.current.onIndex(Math.round(target.current));
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [last, run]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -300,7 +379,10 @@ export function DepthStack({
   );
 }
 
-/** The left-edge timeline, newest on top; arrows step through the stack. */
+/**
+ * The left-edge timeline, oldest on top: it runs the way a swipe or scroll
+ * travels (up / down the page = older). Arrows step through the stack.
+ */
 function EdgeTimeline({
   count,
   ticks,
@@ -332,6 +414,45 @@ function EdgeTimeline({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // Touch: a finger moving along the list scrubs it, like a phone's A–Z
+  // index: the tick under the finger, mapped over every tick (labelled or
+  // thinned out), is selected. A tap still clicks its label.
+  const list = useRef<HTMLOListElement>(null);
+  const latest = useRef({ ticks, index, onIndex });
+  latest.current = { ticks, index, onIndex };
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let scrubbing = false;
+    let startY = 0;
+    const onStart = (event: TouchEvent) => {
+      scrubbing = false;
+      startY = event.touches[0]?.clientY ?? 0;
+    };
+    const onMove = (event: TouchEvent) => {
+      const rect = list.current?.getBoundingClientRect();
+      const y = event.touches[0]?.clientY;
+      if (!rect || y === undefined) return;
+      if (!scrubbing && Math.abs(y - startY) < 6) return;
+      scrubbing = true;
+      event.preventDefault();
+      const { ticks, index, onIndex } = latest.current;
+      // Oldest on top.
+      const fraction = Math.min(
+        1,
+        Math.max(0, (y - rect.top) / Math.max(1, rect.height)),
+      );
+      const tick = ticks[Math.round(fraction * (ticks.length - 1))];
+      if (tick && tick.index !== index) onIndex(tick.index);
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+    };
+  }, []);
+
   const shown = useMemo(() => {
     if (ticks.length <= room) return ticks;
     const picked = new Set<number>();
@@ -354,19 +475,20 @@ function EdgeTimeline({
     // The whole height is measured; the column itself sits in the middle.
     <div
       ref={box}
-      className="absolute inset-y-4 left-3 z-10 flex w-14 flex-col items-center justify-center gap-1"
+      data-timeline
+      className="absolute top-14 bottom-20 left-1 z-10 flex w-10 flex-col sm:inset-y-4 sm:left-3 sm:w-14 items-center justify-center gap-1"
     >
       <button
         type="button"
-        onClick={() => onIndex(Math.min(last, index + 1))}
-        disabled={index === last}
+        onClick={() => onIndex(Math.max(0, index - 1))}
+        disabled={index === 0}
         className="depth-arrow"
-        aria-label="Newer"
-        title="Newer (↑)"
+        aria-label="Older"
+        title="Older"
       >
         <ChevronUp className="h-4 w-4" />
       </button>
-      <ol className="flex flex-col-reverse text-center">
+      <ol ref={list} className="flex flex-col text-center">
         {shown.map((t) => (
           <li key={t.index}>
             <button
@@ -387,11 +509,11 @@ function EdgeTimeline({
       </ol>
       <button
         type="button"
-        onClick={() => onIndex(Math.max(0, index - 1))}
-        disabled={index === 0}
+        onClick={() => onIndex(Math.min(last, index + 1))}
+        disabled={index === last}
         className="depth-arrow"
-        aria-label="Older"
-        title="Older (↓)"
+        aria-label="Newer"
+        title="Newer"
       >
         <ChevronDown className="h-4 w-4" />
       </button>

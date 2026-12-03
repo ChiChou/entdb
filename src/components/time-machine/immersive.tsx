@@ -56,6 +56,12 @@ const TOP_BAR_H = 72;
 const BOTTOM_H = 24; // margin below the layers
 const TIMELINE_W = 80;
 const PANEL_W = 440; // the side panel (26rem) and its gap
+// Phones (below Tailwind's sm): the panel toggles sit at the bottom and an
+// open panel is a sheet over the whole page; as many cards as fit show.
+const PHONE_W = 640;
+const PHONE_TOP_BAR_H = 60;
+const PHONE_BOTTOM_H = 76; // the panel toggles
+const PHONE_TIMELINE_W = 48;
 
 /** A major version's builds: [start, end] build indexes, oldest first. */
 interface Plane {
@@ -119,10 +125,15 @@ export function TimeMachine() {
         >
           entdb
         </Link>
-        <span className="text-sm text-muted-foreground">Time Machine</span>
+        <span className="hidden text-sm text-muted-foreground sm:inline">
+          Time Machine
+        </span>
       </div>
       <PlatformSwitch group={group} onGroup={setGroup} />
-      <div className="absolute top-4 right-6 z-20 flex items-center gap-1.5">
+      <div
+        // Phones: centred at the bottom, over an open panel's sheet.
+        className="absolute bottom-5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 sm:top-4 sm:right-6 sm:bottom-auto sm:left-auto sm:z-20 sm:translate-x-0"
+      >
         {(
           [
             ["changes", "Changes", BarChart3],
@@ -135,10 +146,10 @@ export function TimeMachine() {
             aria-pressed={panel === id}
             onClick={() => setPanel(panel === id ? null : id)}
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full border bg-background/80 px-3 text-xs transition-colors",
+              "inline-flex h-10 items-center gap-1.5 rounded-full border bg-background/80 px-4 text-sm shadow-lg transition-colors sm:h-8 sm:px-3 sm:text-xs sm:shadow-none",
               panel === id
                 ? "border-primary/50 bg-primary/15 text-foreground"
-                : "border-border/60 bg-background/50 text-muted-foreground hover:text-foreground",
+                : "border-border/60 bg-background/80 text-muted-foreground hover:text-foreground sm:bg-background/50",
             )}
           >
             <Icon className="h-3.5 w-3.5" />
@@ -223,16 +234,33 @@ function Scene({
     return () => window.removeEventListener("resize", measure);
   }, []);
   const fit = useMemo(() => {
-    const free = {
-      left: TIMELINE_W, // the version scrub on the left edge
-      right: viewport.w - 24 - (panel ? PANEL_W : 0),
-      top: TOP_BAR_H,
-      bottom: viewport.h - BOTTOM_H,
-    };
-    // One row per version; its visible window (up to VISIBLE_COLUMNS cards)
-    // must fit, longer rows slide.
+    const phone = viewport.w < PHONE_W;
+    const free = phone
+      ? {
+          // An open panel covers the page: nothing to make room for.
+          left: PHONE_TIMELINE_W,
+          right: viewport.w - 12,
+          top: PHONE_TOP_BAR_H,
+          bottom: viewport.h - PHONE_BOTTOM_H,
+        }
+      : {
+          left: TIMELINE_W, // the version scrub on the left edge
+          right: viewport.w - 24 - (panel ? PANEL_W : 0),
+          top: TOP_BAR_H,
+          bottom: viewport.h - BOTTOM_H,
+        };
+    // One row per version; its visible window (up to VISIBLE_COLUMNS cards;
+    // on a phone as many as fit, at least one) must fit, longer rows slide.
     const n = planes[plane].end - planes[plane].start + 1;
-    const columns = Math.min(n, VISIBLE_COLUMNS);
+    const room = phone
+      ? Math.max(
+          1,
+          Math.floor(
+            (free.right - free.left - 24 + CARD_GAP) / (CARD_W + CARD_GAP),
+          ),
+        )
+      : VISIBLE_COLUMNS;
+    const columns = Math.min(n, room);
     const width = columns * CARD_W + (columns - 1) * CARD_GAP;
     // The older layers climb about STACK_RISE card heights above the front
     // row: fit and centre the whole picture, not the front row alone.
@@ -246,8 +274,9 @@ function Scene({
       ),
     );
     return {
+      window: room,
       // Left-aligned: the front row starts at the free area's left edge.
-      x: free.left + 24,
+      x: free.left + (phone ? 12 : 24),
       y: (free.top + free.bottom) / 2 + (CARD_H * STACK_RISE * fitted) / 2,
       zoom: fitted,
     };
@@ -284,6 +313,7 @@ function Scene({
           plane={planes[p]}
           builds={builds}
           stats={stats}
+          window={fit.window}
           selected={active ? index : null}
           onSelect={onIndex}
         />
@@ -295,7 +325,8 @@ function Scene({
             <aside
               // Its own scrolling: the scene leaves the wheel alone here.
               data-own-scroll
-              className="absolute top-16 right-6 z-20 flex max-h-[calc(100%-5.5rem)] w-[26rem] flex-col rounded-2xl border border-border/60 bg-background/60 shadow-2xl backdrop-blur-lg"
+              // Phones: a sheet over the whole page, the toggles below it.
+              className="absolute inset-0 z-30 flex flex-col bg-background/85 pb-[4.75rem] backdrop-blur-lg sm:inset-auto sm:top-16 sm:right-6 sm:z-20 sm:max-h-[calc(100%-5.5rem)] sm:w-[26rem] sm:rounded-2xl sm:border sm:border-border/60 sm:bg-background/60 sm:pb-0 sm:shadow-2xl"
               // No title bar: the toggle in the top bar names and closes it.
               aria-label={
                 panel === "changes"
@@ -306,10 +337,21 @@ function Scene({
               <div
                 className={cn(
                   "min-h-0 flex-1 p-4",
-                  // Trends is laid out to fit; the key lists scroll.
-                  panel === "changes" ? "overflow-y-auto" : "overflow-hidden",
+                  // Trends is laid out to fit (on a phone it may scroll);
+                  // the key lists scroll.
+                  panel === "changes"
+                    ? "overflow-y-auto"
+                    : "overflow-y-auto sm:overflow-hidden",
                 )}
               >
+                {/* Phones: the sheet covers the cards, so say which
+                    release it describes. */}
+                <p className="mb-3 text-sm text-muted-foreground sm:hidden">
+                  <span className="font-semibold text-foreground">
+                    {platform} {os.version}
+                  </span>{" "}
+                  <span className="font-mono text-xs">{os.build}</span>
+                </p>
                 {panel === "changes" ? (
                   <ChangeLists
                     group={group}
@@ -344,6 +386,7 @@ function VersionStack({
   plane,
   builds,
   stats,
+  window: visibleColumns,
   selected,
   onSelect,
 }: {
@@ -351,6 +394,8 @@ function VersionStack({
   plane: Plane;
   builds: OS[];
   stats: BuildStats[];
+  /** Cards shown at once; the rest of the row slides into view. */
+  window: number;
   /** The selected build, when this is the front layer. */
   selected: number | null;
   onSelect: (i: number) => void;
@@ -358,14 +403,14 @@ function VersionStack({
   // One row, newest first; older builds continue to the right.
   const members: number[] = [];
   for (let i = plane.end; i >= plane.start; i--) members.push(i);
-  const columns = Math.min(members.length, VISIBLE_COLUMNS);
+  const columns = Math.min(members.length, visibleColumns);
   const active = selected !== null;
   // The front row slides to keep the selected card about mid-window.
   const step = CARD_W + CARD_GAP;
   const at = selected === null ? 0 : members.indexOf(selected);
   const slide = Math.max(
     0,
-    Math.min(at - Math.floor(VISIBLE_COLUMNS / 2), members.length - columns),
+    Math.min(at - Math.floor(visibleColumns / 2), members.length - columns),
   );
   // Builds beyond the window are clipped; on the front row the edge with
   // more fades out. Only there: a mask on every 3D layer is an offscreen
@@ -541,7 +586,8 @@ function PlatformSwitch({
   return (
     <nav
       aria-label="Platform"
-      className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 gap-1 rounded-2xl border border-border/60 bg-background/85 p-1 shadow-2xl"
+      // Phones: names only, at the top right.
+      className="absolute top-3 right-3 z-20 flex gap-1 rounded-2xl border border-border/60 bg-background/85 p-1 shadow-2xl sm:right-auto sm:left-1/2 sm:-translate-x-1/2"
     >
       {GROUPS.map((g, n) => {
         const list = lists[g];
@@ -554,7 +600,7 @@ function PlatformSwitch({
             aria-pressed={active}
             onClick={() => onGroup(g)}
             className={cn(
-              "flex min-w-32 items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors",
+              "flex items-center gap-3 rounded-xl px-3 py-1.5 text-left transition-colors sm:min-w-32",
               active
                 ? "bg-primary/15 text-foreground ring-1 ring-primary/40"
                 : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -564,11 +610,11 @@ function PlatformSwitch({
               <span className="block text-sm font-semibold">
                 {getPlatformName(g)}
               </span>
-              <span className="block text-xs text-muted-foreground tabular-nums">
+              <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
                 {newest ? `${newest.version} · ${list.length} releases` : " "}
               </span>
             </span>
-            <kbd className="rounded border border-border/60 px-1.5 font-mono text-[10px] text-muted-foreground">
+            <kbd className="hidden rounded border border-border/60 px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">
               {n + 1}
             </kbd>
           </button>

@@ -25,6 +25,7 @@ const MAX_TOPICS = 12;
 const CHART_H = 120;
 /** Below the topic list: the panel body's padding and the window margin. */
 const PANEL_BOTTOM = 16 + 24;
+const PHONE_TOGGLES_H = 76;
 
 export function Trends({ group, data, index, onIndex }: ViewProps) {
   const { builds, stats } = data;
@@ -47,7 +48,11 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
     if (!el) return;
     const measure = () => {
       const room =
-        window.innerHeight - PANEL_BOTTOM - el.getBoundingClientRect().top;
+        window.innerHeight -
+        PANEL_BOTTOM -
+        // Phones: the panel toggles sit below the sheet.
+        (window.innerWidth < 640 ? PHONE_TOGGLES_H : 0) -
+        el.getBoundingClientRect().top;
       setRows(
         Math.max(3, Math.min(MAX_TOPICS, Math.floor(room / TOPIC_ROW_H))),
       );
