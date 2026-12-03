@@ -327,7 +327,7 @@ export default function OSList() {
             // every release), in its starfield.
             <Link
               href="/time-machine"
-              className="depth-scene group relative mb-6 flex items-center gap-4 overflow-hidden rounded-xl border px-5 py-4 transition-colors hover:border-primary/50"
+              className="depth-banner group relative mb-6 flex items-center gap-4 overflow-hidden rounded-xl border px-5 py-4 transition-colors hover:border-primary/50"
             >
               <span className="depth-stars" aria-hidden="true" />
               <History className="relative h-6 w-6 shrink-0 text-primary" />

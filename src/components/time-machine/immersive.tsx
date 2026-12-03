@@ -44,6 +44,9 @@ import { DepthStack } from "./depth";
 import { Trends } from "./trends";
 
 const GROUPS = ["iOS", "mac", "osx"];
+// Always dark, whatever the site's theme: it's a night sky. The class
+// scopes the dark tokens and dark: styles to this page alone.
+const SCENE_THEME = "dark [color-scheme:dark]";
 type Panel = "changes" | "trends";
 const CARD_W = 300;
 const CARD_H = 150;
@@ -162,7 +165,12 @@ export function TimeMachine() {
 
   if (error || !data || index === null) {
     return (
-      <div className="depth-scene fixed inset-0 z-[60] grid place-items-center">
+      <div
+        className={cn(
+          "depth-scene fixed inset-0 z-[60] grid place-items-center text-foreground",
+          SCENE_THEME,
+        )}
+      >
         <div className="depth-stars" aria-hidden="true" />
         {topBar}
         <p className="text-sm text-muted-foreground">
@@ -285,6 +293,7 @@ function Scene({
   return (
     <DepthStack
       immersive
+      className={cn("text-foreground", SCENE_THEME)}
       onExit={onExit}
       count={planes.length}
       index={plane}

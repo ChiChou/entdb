@@ -276,8 +276,24 @@
     background-size: 260px 260px;
     opacity: 0.35;
 }
-:root:not(.dark) .depth-stars {
-    opacity: 0.12;
+/* The home page's way into the Time Machine. Dark: a strip of its night
+   sky. Light: the same idea in daylight, a faint primary glow on the page
+   with the stars as specks of ink. */
+.depth-banner {
+    background:
+        radial-gradient(ellipse 50% 160% at 0% 50%, color-mix(in oklch, var(--primary) 14%, transparent), transparent 70%),
+        linear-gradient(to right, color-mix(in oklch, var(--primary) 5%, var(--background)), var(--background));
+}
+.depth-banner .depth-stars {
+    opacity: 0.18;
+}
+.dark .depth-banner {
+    background:
+        radial-gradient(ellipse 80% 60% at 50% 110%, color-mix(in oklch, var(--primary) 22%, transparent), transparent 70%),
+        linear-gradient(to bottom, color-mix(in oklch, var(--background) 70%, black), var(--background));
+}
+.dark .depth-banner .depth-stars {
+    opacity: 0.35;
 }
 .depth-world {
     transform-style: preserve-3d;
