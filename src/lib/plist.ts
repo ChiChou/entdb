@@ -96,6 +96,67 @@ function escapeXml(s: string): string {
     .replace(/>/g, "&gt;");
 }
 
+const CONTAINERS = new Set(["plist", "dict", "array"]);
+
+/**
+ * Indents plist XML for reading without changing anything else: key order,
+ * element types, text and entities stay as in the original (unlike
+ * normalizePlist). Returns the input unchanged if it can't be scanned.
+ */
+export function indentPlist(xml: string, unit = "  "): string {
+  const lines: string[] = [];
+  let depth = 0;
+  let pos = 0;
+  const emit = (text: string) => lines.push(unit.repeat(depth) + text);
+
+  while (pos < xml.length) {
+    if (/\s/.test(xml[pos])) {
+      pos++;
+      continue;
+    }
+    if (xml[pos] !== "<") {
+      // Stray text between elements: keep it on its own line.
+      const next = xml.indexOf("<", pos);
+      const end = next === -1 ? xml.length : next;
+      emit(xml.slice(pos, end).trim());
+      pos = end;
+      continue;
+    }
+    const closer = xml.startsWith("<!--", pos) ? "-->" : ">";
+    const tagEnd = xml.indexOf(closer, pos);
+    if (tagEnd === -1) return xml;
+    const end = tagEnd + closer.length;
+    const tag = xml.slice(pos, end);
+
+    if (tag.startsWith("</")) {
+      depth = Math.max(0, depth - 1);
+      emit(tag);
+    } else if (
+      tag.startsWith("<?") ||
+      tag.startsWith("<!") ||
+      tag.endsWith("/>")
+    ) {
+      emit(tag);
+    } else {
+      const name = tag.slice(1, -1).split(/\s/)[0];
+      if (CONTAINERS.has(name)) {
+        emit(tag);
+        depth++;
+      } else {
+        // A leaf (<key>, <string>, ...): keep its content verbatim.
+        const close = xml.indexOf(`</${name}>`, end);
+        if (close === -1) return xml;
+        const leafEnd = close + name.length + 3;
+        emit(xml.slice(pos, leafEnd));
+        pos = leafEnd;
+        continue;
+      }
+    }
+    pos = end;
+  }
+  return lines.join("\n");
+}
+
 export function normalizePlist(xml: string): string {
   const json = plistToJson(xml);
   const body = jsonToPlistXml(json, 2);

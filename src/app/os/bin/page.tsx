@@ -16,7 +16,7 @@ import { DiffViewer } from "@/components/diff-viewer";
 import { withBase } from "@/lib/env";
 import { createEngine } from "@/lib/engine";
 import type { PathHistory } from "@/lib/engine/types";
-import { normalizePlist } from "@/lib/plist";
+import { indentPlist, normalizePlist } from "@/lib/plist";
 
 export default function BinaryDetail() {
   const params = useSearchParams();
@@ -37,7 +37,8 @@ export default function BinaryDetail() {
   }
 
   const [loading, setLoading] = useState(false);
-  const [xml, setXML] = useState<string>("");
+  /** The binary's original entitlement XML, byte for byte. */
+  const [rawXml, setRawXml] = useState<string>("");
   const [xmlKeys, setXMLKeys] = useState<Set<string>>(new Set());
   const [history, setHistory] = useState<PathHistory[]>([]);
   const [compareXml, setCompareXml] = useState<string>("");
@@ -59,21 +60,15 @@ export default function BinaryDetail() {
   useEffect(() => {
     async function load() {
       const engine = await createEngine(group);
-      const rawXml = await engine.getBinaryXML(build, path!);
+      const raw = await engine.getBinaryXML(build, path!);
+      setRawXml(raw);
 
-      try {
-        const prettified = normalizePlist(rawXml);
-        setXML(prettified);
-
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(rawXml, "application/xml");
-        const keys = new Set<string>();
-        const keyElements = doc.querySelectorAll("plist > dict > key");
-        keyElements.forEach((el) => keys.add(el.textContent || ""));
-        setXMLKeys(keys);
-      } catch {
-        setXML(rawXml);
+      const doc = new DOMParser().parseFromString(raw, "application/xml");
+      const keys = new Set<string>();
+      for (const el of doc.querySelectorAll("plist > dict > key")) {
+        keys.add(el.textContent || "");
       }
+      setXMLKeys(keys);
 
       const hist = await engine.getPathHistory(path!);
       setHistory(hist);
@@ -101,6 +96,18 @@ export default function BinaryDetail() {
       .catch(() => setCompareXml(""))
       .finally(() => setCompareLoading(false));
   }, [group, compareWith, path]);
+
+  // Shown and copied: the original, only indented. The diff compares
+  // normalized (key-sorted) XML on both sides instead.
+  const xml = useMemo(() => indentPlist(rawXml), [rawXml]);
+  const normalizedXml = useMemo(() => {
+    if (!compareWith || !rawXml) return "";
+    try {
+      return normalizePlist(rawXml);
+    } catch {
+      return rawXml;
+    }
+  }, [compareWith, rawXml]);
 
   const availableHistory = history.filter((h) => h.available);
 
@@ -240,7 +247,7 @@ export default function BinaryDetail() {
         {!loading && compareWith && !compareLoading && compareXml && (
           <DiffViewer
             oldXml={compareXml}
-            newXml={xml}
+            newXml={normalizedXml}
             oldLabel={compareWith}
             newLabel={build}
           />
@@ -251,7 +258,7 @@ export default function BinaryDetail() {
             <div className="absolute right-2 top-2 z-10 flex gap-1">
               <CopyButton text={xml} />
               <DownloadButton
-                content={xml}
+                content={rawXml}
                 filename={`${path?.split("/").pop() || "entitlements"}.plist`}
               />
             </div>
