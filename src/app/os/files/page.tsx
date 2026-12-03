@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronsDownUp, ChevronsUpDown, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { ExpandAllToggle } from "@/components/expand-all-toggle";
 import FileSystem from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
 import { Button } from "@/components/ui/button";
@@ -75,29 +76,6 @@ export default function Files() {
           </Button>
         )}
       </div>
-      {!loading && files.length > 0 && (
-        <div className="flex items-center border border-border rounded-md">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpandAll(true)}
-            className="h-8 px-2 rounded-r-none"
-            title="Expand All"
-          >
-            <ChevronsUpDown className="h-4 w-4" />
-          </Button>
-          <div className="w-px h-4 bg-border" />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpandAll(false)}
-            className="h-8 px-2 rounded-l-none"
-            title="Collapse All"
-          >
-            <ChevronsDownUp className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
     </>
   );
 
@@ -106,13 +84,16 @@ export default function Files() {
       <HeaderPortal>{filterControls}</HeaderPortal>
 
       {!loading && (
-        <div className="mb-3 text-sm text-muted-foreground">
+        <div className="mb-3 flex items-center gap-3 text-sm text-muted-foreground">
           {isFiltering ? (
-            <>
+            <span>
               {filtered.length} of {files.length} paths
-            </>
+            </span>
           ) : (
-            <>{files.length} paths</>
+            <span>{files.length} paths</span>
+          )}
+          {filtered.length > 0 && (
+            <ExpandAllToggle expanded={expandAll} onChange={setExpandAll} />
           )}
         </div>
       )}

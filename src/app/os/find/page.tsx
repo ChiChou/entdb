@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
   CircleMinus,
   CirclePlus,
   Copy,
@@ -19,6 +17,7 @@ import { redirect, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BetaBadge } from "@/components/beta-badge";
+import { ExpandAllToggle } from "@/components/expand-all-toggle";
 import FileSystem, { type PathStatus } from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
 import { Button } from "@/components/ui/button";
@@ -355,31 +354,6 @@ export default function FindByKey() {
           </Button>
         )}
       </div>
-      {!loading && list.length > 0 && (
-        <div className="flex shrink-0 items-center rounded-md border border-border">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpandAll(true)}
-            className="h-8 rounded-r-none px-2"
-            title="Expand all"
-            aria-label="Expand all"
-          >
-            <ChevronsUpDown className="h-4 w-4" />
-          </Button>
-          <div className="h-4 w-px bg-border" />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpandAll(false)}
-            className="h-8 rounded-l-none px-2"
-            title="Collapse all"
-            aria-label="Collapse all"
-          >
-            <ChevronsDownUp className="h-4 w-4" />
-          </Button>
-        </div>
-      )}
     </>
   );
 
@@ -494,6 +468,10 @@ export default function FindByKey() {
                 </>
               )}
             </span>
+          )}
+
+          {!loading && list.length > 0 && (
+            <ExpandAllToggle expanded={expandAll} onChange={setExpandAll} />
           )}
 
           {!loading && hasValues && (
