@@ -1,6 +1,7 @@
 "use client";
 
 import { MoreHorizontal } from "lucide-react";
+import { useState } from "react";
 
 import {
   Popover,
@@ -73,6 +74,7 @@ export function ValuePreview({
   onPick?: (atom: string) => void;
   className?: string;
 }) {
+  const [menu, setMenu] = useState(false);
   const hits = new Set(highlight);
   const isList = Array.isArray(value);
   const isDict = !isList && value !== null && typeof value === "object";
@@ -118,6 +120,21 @@ export function ValuePreview({
 
   const noun = isDict ? "keys" : "items";
 
+  // The menu's Popover mounts on the first click (opened), then stays: one
+  // per row up front cost ~25% of an expanded tree's render, for menus
+  // that are rarely opened.
+  const more = (
+    <button
+      type="button"
+      onClick={menu ? undefined : () => setMenu(true)}
+      className="value-more inline-flex h-5 shrink-0 items-center rounded px-1 text-muted-foreground ring-1 ring-inset ring-border transition-colors hover:bg-accent hover:text-foreground"
+      aria-label={`Show all ${count} ${noun}`}
+      title={`Show all ${count} ${noun}`}
+    >
+      <MoreHorizontal className="h-3.5 w-3.5" />
+    </button>
+  );
+
   return (
     <span
       className={cn(
@@ -134,18 +151,10 @@ export function ValuePreview({
       >
         {body}
       </span>
-      {count > 1 && (
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="value-more inline-flex h-5 shrink-0 items-center rounded px-1 text-muted-foreground ring-1 ring-inset ring-border transition-colors hover:bg-accent hover:text-foreground"
-              aria-label={`Show all ${count} ${noun}`}
-              title={`Show all ${count} ${noun}`}
-            >
-              <MoreHorizontal className="h-3.5 w-3.5" />
-            </button>
-          </PopoverTrigger>
+      {count > 1 && !menu && more}
+      {count > 1 && menu && (
+        <Popover defaultOpen>
+          <PopoverTrigger asChild>{more}</PopoverTrigger>
           <PopoverContent
             align="end"
             className="max-h-80 w-auto max-w-[min(36rem,90vw)] overflow-y-auto p-2 font-mono text-xs"

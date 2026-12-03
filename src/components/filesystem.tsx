@@ -1,9 +1,4 @@
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import {
   ChevronDown,
   ChevronRight,
   FileText,
@@ -16,6 +11,7 @@ import {
   memo,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useState,
 } from "react";
@@ -236,6 +232,7 @@ function TreeFolder({
   const maxDepth = getMaxDepth(item);
   const isShallow = maxDepth === 0;
   const subgrid = useSubgrid();
+  const contentId = useId();
 
   useEffect(() => {
     if (expandAll !== null) {
@@ -245,8 +242,16 @@ function TreeFolder({
 
   return (
     <li className={subgrid}>
-      <Collapsible open={open} onOpenChange={setOpen} className={subgrid}>
-        <CollapsibleTrigger
+      {/* A plain disclosure, not Radix Collapsible: its content measures
+          itself on every open (for animations this tree doesn't use), which
+          forced one synchronous layout per folder on Expand all. */}
+      <div className={subgrid} data-state={open ? "open" : "closed"}>
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-controls={contentId}
+          data-state={open ? "open" : "closed"}
           data-nav-item
           data-tree-row
           data-tree-folder
@@ -272,36 +277,43 @@ function TreeFolder({
               −{changed.removed}
             </span>
           )}
-        </CollapsibleTrigger>
-        <CollapsibleContent data-tree-content className={subgrid}>
+        </button>
+        {open && (
           <div
-            className={cn(
-              isShallow
-                ? "ml-6 mt-1 space-y-0.5"
-                : "ml-4 pl-2 border-l border-border",
-              subgrid,
-            )}
+            id={contentId}
+            data-tree-content
+            data-state="open"
+            className={subgrid}
           >
-            {isShallow ? (
-              Object.entries(item).map(([key, value]) => (
-                <FileItem
-                  key={value as string}
-                  name={key}
-                  fullPath={value as string}
+            <div
+              className={cn(
+                isShallow
+                  ? "ml-6 mt-1 space-y-0.5"
+                  : "ml-4 pl-2 border-l border-border",
+                subgrid,
+              )}
+            >
+              {isShallow ? (
+                Object.entries(item).map(([key, value]) => (
+                  <FileItem
+                    key={value as string}
+                    name={key}
+                    fullPath={value as string}
+                    os={os}
+                  />
+                ))
+              ) : (
+                <Tree
+                  item={item}
                   os={os}
+                  depth={depth + 1}
+                  expandAll={expandAll}
                 />
-              ))
-            ) : (
-              <Tree
-                item={item}
-                os={os}
-                depth={depth + 1}
-                expandAll={expandAll}
-              />
-            )}
+              )}
+            </div>
           </div>
-        </CollapsibleContent>
-      </Collapsible>
+        )}
+      </div>
     </li>
   );
 }
