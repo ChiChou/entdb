@@ -1,13 +1,10 @@
 "use client";
-
-import { goHome } from "@/lib/navigate";
-import { cn } from "@/lib/utils";
-import { Folder, Key, Layers, Moon, Sun } from "lucide-react";
+import { Folder, Key, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HEADER_PORTAL_ID, HEADER_PORTAL_LEFT_ID } from "./header-portal";
+import { HEADER_PORTAL_ID } from "./header-portal";
 import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { VersionSwitcher } from "./version-switcher";
 
@@ -48,7 +45,9 @@ function OSBreadcrumb({
   return (
     <div className="flex items-center gap-2 sm:gap-4 text-sm min-w-0">
       <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-        <span className="text-muted-foreground hidden sm:inline">
+        {/* A fixed width ("iOS", "mac", "osx"): the controls after it stay
+            put across platforms. */}
+        <span className="hidden w-7 text-muted-foreground sm:inline-block">
           {platform}
         </span>
         <VersionSwitcher currentOs={os} />
@@ -86,41 +85,6 @@ function OSBreadcrumb({
   );
 }
 
-/**
- * Every build, or only each major's releases (the default): one toggle,
- * "All builds", on or off; a link (?view=all), so it can be opened or
- * copied. Like the keys page's "Changed only". Very wide screens: the home
- * page is a timeline with every build either way, so it's hidden there.
- */
-function AllBuildsToggle() {
-  const searchParams = useSearchParams();
-  const on = searchParams.get("view") === "all";
-  return (
-    <Link
-      href={on ? "/" : "/?view=all"}
-      // "/" after a directly loaded /?view=…: see goHome().
-      onClick={
-        on
-          ? (event) => {
-              if (goHome()) event.preventDefault();
-            }
-          : undefined
-      }
-      aria-current={on ? "page" : undefined}
-      title={on ? "Showing every build" : "Show every build"}
-      className={cn(
-        "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors min-[1800px]:hidden",
-        on
-          ? "border-primary/40 bg-primary/15 font-medium text-foreground"
-          : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-      )}
-    >
-      <Layers className="h-3.5 w-3.5" />
-      All builds
-    </Link>
-  );
-}
-
 export function NavTop() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -149,8 +113,9 @@ export function NavTop() {
     // which marks the edge; nearly opaque where blur isn't supported.
     <header className="sticky top-0 z-50 shrink-0 bg-background/95 supports-[backdrop-filter]:bg-background/70 supports-[backdrop-filter]:backdrop-blur-xl supports-[backdrop-filter]:backdrop-saturate-150">
       {/*
-        Four pieces: the logo, the page's controls (All builds and the
-        platform; a release's version and Keys/Files), the filter, the icons.
+        Four pieces: the logo, the page's controls (a release's version and
+        Keys/Files; none on home, whose are in its toolbar), the filter, the
+        icons.
         - Below lg: row 1 is the logo, the filter across, the icons (the
           theme toggle in the corner); row 2, the page's controls.
         - lg: one row, logo and page controls, the filter, the icons.
@@ -169,14 +134,9 @@ export function NavTop() {
               entdb
             </Link>
           </h1>
-          <div className="order-4 flex w-full min-w-0 items-center gap-2 lg:order-none lg:w-auto">
-            {isHome && <AllBuildsToggle />}
-            {isHome && (
-              <div
-                id={HEADER_PORTAL_LEFT_ID}
-                className="flex shrink-0 items-center"
-              />
-            )}
+          {/* Hidden when the page has none (home: its controls are in its
+              toolbar), so no empty row. */}
+          <div className="order-4 flex w-full min-w-0 items-center gap-2 empty:hidden lg:order-none lg:w-auto">
             {isOSPage && os && (
               <OSBreadcrumb os={os} currentPage={currentPage} />
             )}

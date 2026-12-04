@@ -1,66 +1,53 @@
 /**
- * The home page while its lists load, shaped like each layout it becomes
- * (oslist.tsx), so nothing jumps when they arrive:
- *
- * - Phones: the one-line Time Machine, the grid (the platform filter is
- *   in the header).
- * - Up to very wide: the Time Machine line, then a grid per platform.
- * - Very wide screens: rows of builds set against the axis, the version
- *   labels, and the panel beside (the tabs are in the header).
- *
- * The Time Machine card is static: the real one, not a placeholder.
+ * The home page while its lists load, shaped like what it becomes
+ * (oslist.tsx, directory-tabs.tsx, release-timeline.tsx), so nothing jumps
+ * when they arrive: the view toolbar, then the timeline (centred at its
+ * width; beside it the panel, on very wide screens), or the grid.
  */
 
-import { TimeMachineCard } from "@/components/latest-releases";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Loading placeholders: iOS first (no codename line), then macOS, OS X. */
+/** Builds per version on the timeline: roughly iOS, newest first. */
+const ROWS = [4, 7, 8, 8, 8, 9, 9, 8, 5, 5, 4, 4, 5, 2, 2, 2, 4, 2, 3];
+
+/** Placeholder widths that vary but don't flicker between renders. */
+const widths = ["w-12", "w-14", "w-16", "w-10", "w-14"];
+
+/** The view toolbar's shape (view-toolbar.tsx). */
+function ToolbarSkeleton() {
+  return (
+    // Shaped like the toolbar (view-toolbar.tsx): one centred group.
+    <div className="col-span-full mb-10 flex flex-wrap items-center justify-center gap-2 [@media(min-height:900px)]:mb-14">
+      <Skeleton className="h-9 w-20 rounded-lg sm:w-[13.5rem]" />
+      <Skeleton className="h-9 w-[9.5rem] rounded-lg" />
+      <Skeleton className="h-9 w-36 rounded-lg" />
+    </div>
+  );
+}
+
+/** The grid view's sections (grid-view.tsx): iOS, macOS, OS X. */
 const SECTIONS = [
   { cards: 12, codenames: false },
   { cards: 8, codenames: true },
   { cards: 4, codenames: true },
 ];
 
-/** Builds per version on the wide timeline: roughly iOS, newest first. */
-const ROWS = [4, 7, 8, 8, 8, 9, 9, 8, 5, 5, 4, 4, 5, 2, 2, 2, 4, 2, 3];
-
-/** Placeholder widths that vary but don't flicker between renders. */
-const widths = ["w-12", "w-14", "w-16", "w-10", "w-14"];
-
-export function HomeSkeleton({
-  grid,
-  section,
-  sectionTitle,
-}: {
-  /** The page's own classes, so the placeholders line up exactly. */
-  grid: string;
-  section: string;
-  sectionTitle: string;
-}) {
-  return (
-    <div aria-busy="true" aria-label="Loading builds">
-      {/* Up to very wide screens. */}
-      <div className="min-[1800px]:hidden">
-        {/* The way into the Time Machine (static: the real one). */}
-        <div className="mx-auto mb-6 max-w-[80rem] sm:mb-8">
-          <TimeMachineCard />
-        </div>
-        {SECTIONS.map(({ cards, codenames }, s) => (
+export function HomeSkeleton({ grid = false }: { grid?: boolean }) {
+  if (grid)
+    return (
+      <div aria-busy="true" aria-label="Loading builds">
+        <ToolbarSkeleton />
+        {SECTIONS.map(({ cards, codenames }, n) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder sections
-          <section key={s} className={section}>
-            <div className={sectionTitle}>
-              <Skeleton className="h-7 w-20" />
-              <Skeleton className="h-4 w-16" />
-            </div>
-            <div className={grid}>
+          <section key={n} className="mt-10 first:mt-0">
+            <Skeleton className="mb-3 h-7 w-32" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {Array.from({ length: cards }, (_, i) => (
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder cards
                   key={i}
                   className="rounded-lg border border-border/50 p-3"
                 >
-                  {/* Only cards with a codename ("macOS Tahoe") have the
-                      small label line; iOS cards are just version + build. */}
                   {codenames && <Skeleton className="mb-1 h-4 w-24" />}
                   <div className="flex items-center justify-between gap-2">
                     <Skeleton className="h-6 w-14" />
@@ -72,16 +59,13 @@ export function HomeSkeleton({
           </section>
         ))}
       </div>
-
-      {/* Very wide screens: as directory-tabs.tsx and release-timeline.tsx. */}
-      <div className="hidden min-[1800px]:block">
-        <div className="grid grid-cols-[auto_26rem] items-start justify-center gap-x-10 min-[2400px]:grid-cols-[auto_40rem] min-[2400px]:gap-x-16">
-          <ol
-            className="[--axis:8rem] [--leaf:6.75rem] min-[2400px]:[--axis:9.5rem] min-[2400px]:[--leaf:8.875rem]"
-            style={{
-              width: `calc(${Math.max(...ROWS)} * var(--leaf) + var(--axis))`,
-            }}
-          >
+    );
+  return (
+    <div aria-busy="true" aria-label="Loading builds">
+      <div>
+        <div className="grid grid-cols-1 items-start min-[1800px]:grid-cols-[minmax(0,1fr)_26rem] min-[1800px]:gap-x-10 min-[2400px]:grid-cols-[minmax(0,1fr)_40rem] min-[2400px]:gap-x-16">
+          <ToolbarSkeleton />
+          <ol className="w-[var(--tw)] max-w-full">
             {ROWS.map((count, i) => (
               <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder rows
@@ -96,7 +80,7 @@ export function HomeSkeleton({
                   <span className="relative z-10 mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2 border-muted-foreground/40 bg-background" />
                   <Skeleton className="h-5 w-7" />
                 </div>
-                <ul className="col-start-1 row-start-1 flex flex-wrap justify-end gap-1 min-[2400px]:gap-1.5">
+                <ul className="col-start-1 row-start-1 flex flex-row-reverse flex-wrap-reverse gap-1 min-[2400px]:gap-1.5">
                   {Array.from({ length: count }, (_, j) => (
                     <li
                       // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder builds
@@ -114,8 +98,7 @@ export function HomeSkeleton({
             ))}
           </ol>
 
-          <div className="space-y-7">
-            <Skeleton className="h-9 w-40 rounded-full" />
+          <div className="hidden space-y-7 min-[1800px]:block">
             <Skeleton className="h-5 w-64" />
             <div className="flex gap-10">
               {[0, 1, 2].map((i) => (

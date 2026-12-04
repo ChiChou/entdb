@@ -1,7 +1,6 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -9,39 +8,20 @@ import { useQueryFilter } from "@/hooks/use-query-filter";
 import { arrowNavigate } from "@/lib/arrow-nav";
 import { dataURL } from "@/lib/env";
 import type { Group, OS } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { BetaBadge } from "./beta-badge";
 import { DirectoryTabs } from "./directory-tabs";
+import { GridView } from "./grid-view";
 import { HeaderPortal } from "./header-portal";
 import { HomeSkeleton } from "./home-skeleton";
-import { LatestReleases } from "./latest-releases";
+import { widestRow } from "./release-timeline";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { ViewToolbar, useRememberedView, viewOf } from "./view-toolbar";
 
 function responseOK(r: Response) {
   if (!r.ok) {
     throw new Error(`Failed to fetch resource at ${r.url}`);
   }
   return r;
-}
-
-function compareVersion(a: string, b: string) {
-  const l1 = a.split(".").map(Number);
-  const l2 = b.split(".").map(Number);
-  const len = Math.max(l1.length, l2.length);
-
-  for (let i = 0; i < len; i++) {
-    const v1 = l1[i] || 0;
-    const v2 = l2[i] || 0;
-    if (v1 !== v2) return v1 - v2;
-  }
-
-  return 0;
-}
-
-interface MajorGroup {
-  major: string;
-  versions: OS[];
 }
 
 const PLATFORM_NAMES: Record<string, string> = {
@@ -54,104 +34,15 @@ export function getPlatformName(key: string): string {
   return PLATFORM_NAMES[key] || key;
 }
 
-/**
- * Whether the product name adds anything beyond the version: "macOS Tahoe"
- * does, "iOS 27.3" (shown right below as "27.3") doesn't.
- */
-function hasCodename(os: OS) {
-  return !os.name.endsWith(os.version);
-}
-
-/**
- * The directory grid: two columns on phones up to four, never more: a row
- * is read left to right, newest first, and a long one isn't read at all.
- * Past that the page stops widening (below), so cards stay about as wide as
- * on a mid-size screen.
- */
-const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4";
-
-/** Section spacing: well clear of the grid above, close to its own. */
-const SECTION = "mt-10 first:mt-0";
-const SECTION_TITLE = "mb-3 flex items-baseline gap-2 text-xl font-semibold";
-
-function groupByMajor(list: OS[]): MajorGroup[] {
-  const bucket = new Map<string, OS[]>();
-
-  for (const os of list) {
-    const major = os.version.split(".")[0];
-    if (!bucket.has(major)) {
-      bucket.set(major, []);
-    }
-    bucket.get(major)!.push(os);
-  }
-
-  return Array.from(bucket.entries())
-    .map(([major, versions]) => {
-      versions.sort((a, b) => compareVersion(b.version, a.version));
-      return { major, versions };
-    })
-    .sort((a, b) => Number(b.major) - Number(a.major));
-}
-
 export default function OSList() {
-  const searchParams = useSearchParams();
-  const showAll = searchParams.get("view") === "all";
-
+  const params = useSearchParams();
+  // The timeline (the default), or the grid (?view=grid; all builds,
+  // ?view=all); opened without one, the one last chosen here.
+  const view = viewOf(params.get("view"));
+  useRememberedView();
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<Group[]>([]);
-  const [highlights, setHighlights] = useState<Set<string>>(new Set());
-  const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const { keyword, setKeyword, debouncedKeyword } = useQueryFilter("q", 200);
-
-  useEffect(() => {
-    const set: Set<string> = new Set();
-    for (const group of groups) {
-      group.list.sort((a, b) => compareVersion(b.version, a.version));
-
-      if (group.name === "osx") {
-        for (const item of group.list) {
-          set.add(item.build);
-        }
-      } else {
-        const bucket: Map<string, OS[]> = new Map();
-        for (const item of group.list) {
-          const [major] = item.version.split(".", 1);
-          const key = major.toString();
-          if (!bucket.has(key)) {
-            bucket.set(key, [item]);
-          } else {
-            bucket.get(key)!.push(item);
-          }
-        }
-        const isIOSOrMac = group.name === "iOS" || group.name === "mac";
-        let latestTwoMajors = new Set<string>();
-        if (isIOSOrMac) {
-          const sortedMajors = Array.from(bucket.keys())
-            .map(Number)
-            .sort((a, b) => b - a)
-            .slice(0, 2)
-            .map(String);
-          latestTwoMajors = new Set(sortedMajors);
-        }
-
-        for (const [major, items] of bucket) {
-          items.sort((a, b) => compareVersion(b.version, a.version));
-
-          if (isIOSOrMac && latestTwoMajors.has(major)) {
-            for (const item of items) {
-              set.add(item.build);
-            }
-          } else {
-            const [first] = items;
-            if (first) {
-              set.add(first.build);
-            }
-          }
-        }
-      }
-    }
-    setHighlights(set);
-  }, [groups]);
 
   useEffect(() => {
     setLoading(true);
@@ -181,14 +72,9 @@ export default function OSList() {
       .finally(() => setLoading(false));
   }, []);
 
-  const togglePlatform = (name: string) => {
-    setSelectedPlatform((prev) => (prev === name ? null : name));
-  };
-
   const filteredGroups = useMemo(() => {
     const kw = debouncedKeyword.toLowerCase();
     return groups
-      .filter((g) => selectedPlatform === null || g.name === selectedPlatform)
       .map((g) => {
         if (!kw) return g;
         // Filter OS entries by product name, version or build
@@ -201,7 +87,7 @@ export default function OSList() {
         return { ...g, list: filteredList };
       })
       .filter((g) => g.list.length > 0);
-  }, [groups, selectedPlatform, debouncedKeyword]);
+  }, [groups, debouncedKeyword]);
 
   const totalCount = useMemo(() => {
     return groups.reduce((sum, g) => sum + g.list.length, 0);
@@ -211,55 +97,27 @@ export default function OSList() {
     return filteredGroups.reduce((sum, g) => sum + g.list.length, 0);
   }, [filteredGroups]);
 
-  const isFiltering = debouncedKeyword.length > 0 || selectedPlatform !== null;
+  const isFiltering = debouncedKeyword.length > 0;
 
-  // Very wide screens: one timeline per line of releases. OS X and macOS
-  // are one line (a new name, not a new platform): macOS, then OS X.
-  const lines = useMemo(() => {
-    const byName = new Map(filteredGroups.map((g) => [g.name, g]));
-    const result: {
-      id: string;
-      title: string;
-      sources: { group: string; list: OS[] }[];
-    }[] = [];
-    const ios = byName.get("iOS");
-    if (ios)
-      result.push({
-        id: "iOS",
-        title: "iOS",
-        sources: [{ group: "iOS", list: ios.list }],
-      });
-    const mac = ["mac", "osx"]
-      .map((name) => byName.get(name))
-      .filter((g): g is Group => Boolean(g))
-      .map((g) => ({ group: g.name, list: g.list }));
-    if (mac.length)
-      result.push({
-        id: "mac",
-        // macOS: the successor's name for the whole line.
-        title: getPlatformName(mac[0].group),
-        sources: mac,
-      });
-    // Any other platform, on its own line.
-    for (const g of filteredGroups)
-      if (!["iOS", "mac", "osx"].includes(g.name))
-        result.push({
-          id: g.name,
-          title: getPlatformName(g.name),
-          sources: [{ group: g.name, list: g.list }],
-        });
-    return result;
-  }, [filteredGroups]);
+  // One timeline per line of releases. OS X and macOS are one line (a new
+  // name, not a new platform): macOS, then OS X.
+  const lines = useMemo(() => linesOf(filteredGroups), [filteredGroups]);
+  // The frame both views share (AGENTS.md: the view switch stays put): the
+  // timeline's width, its widest row of all builds (unfiltered, so typing
+  // doesn't resize it), plus the panel on very wide screens.
+  const widest = useMemo(
+    () => widestRow(linesOf(groups).map((l) => l.sources)),
+    [groups],
+  );
+
+  // While filtering, how many builds match; under the toolbar.
+  const status = isFiltering
+    ? `${filteredCount} of ${totalCount} builds`
+    : undefined;
 
   return (
-    // Arrow keys move between the build cards by position (a grid).
-    <div
-      // Centred, at most four cards across (GRID): wider screens get
-      // margins, not longer rows. Very wide screens: a timeline, as wide as
-      // the screen (and its header and footer).
-      className="mx-auto max-w-[80rem] min-[1800px]:max-w-none"
-      onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}
-    >
+    // Arrow keys move between builds by position (the timeline's rows).
+    <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
       {/* The filter is usable before the list loads (no header shift). */}
       <HeaderPortal>
         <div className="relative min-w-0 flex-1 2xl:w-80 2xl:flex-none">
@@ -294,11 +152,10 @@ export default function OSList() {
 
       {loading && (
         // Shaped like whichever layout the page becomes.
-        <HomeSkeleton
-          grid={GRID}
-          section={SECTION}
-          sectionTitle={SECTION_TITLE}
-        />
+        // In the frame, sized for the longest row iOS has had (9 builds).
+        <Frame widest={9}>
+          <HomeSkeleton grid={view !== "timeline"} />
+        </Frame>
       )}
 
       {!loading && groups.length === 0 && (
@@ -308,194 +165,92 @@ export default function OSList() {
       )}
 
       {!loading && groups.length > 0 && (
-        <>
-          {/* Platform filter: in the header beside the filter (a segmented
-              control, like its neighbours), at every width. Very wide
-              screens: the directory's tabs choose instead. */}
-          <HeaderPortal position="left">
-            <PlatformFilter
-              className="min-[1800px]:hidden"
-              groups={groups}
-              selected={selectedPlatform}
-              onToggle={togglePlatform}
+        <Frame widest={widest}>
+          {view === "timeline" ? (
+            // One timeline at a time, under tabs (iOS; the Mac, OS X
+            // running on into macOS); very wide screens add a panel with
+            // the latest release. The toolbar heads it.
+            <DirectoryTabs
+              lines={lines}
+              toolbar={(tabs) => (
+                <ViewToolbar view="timeline" lead={tabs} status={status} />
+              )}
             />
-          </HeaderPortal>
-
-          {isFiltering ? (
-            <div className="mb-3 text-sm text-muted-foreground">
-              {filteredCount} of {totalCount} builds
-            </div>
           ) : (
-            // Each platform's latest release (where most visits go) and
-            // the Time Machine.
-            // (Very wide screens: under the directory's tabs instead.)
-            <div className="min-[1800px]:hidden">
-              <LatestReleases />
-            </div>
+            // The earlier home page's grid, for whoever prefers it.
+            <>
+              <ViewToolbar view={view} status={status} />
+              <GridView groups={filteredGroups} all={view === "all"} />
+            </>
           )}
-
-          {/* Very wide screens: one timeline at a time, under tabs (with
-              its latest release); iOS, and the Mac (OS X running on into
-              macOS). */}
-          <div className="hidden min-[1800px]:block">
-            <DirectoryTabs lines={lines} />
-          </div>
-
-          {/* Smaller screens: a grid per platform. */}
-          <div className="min-[1800px]:hidden">
-            {filteredGroups.map((group) => {
-              const majorGroups = groupByMajor(group.list);
-
-              return (
-                <section
-                  key={group.name}
-                  id={group.name}
-                  className={cn(SECTION, "scroll-mt-20")}
-                >
-                  <h2 className={SECTION_TITLE}>
-                    {getPlatformName(group.name)}
-                    <span className="text-sm font-normal text-muted-foreground tabular-nums">
-                      {showAll
-                        ? `${group.list.length} builds`
-                        : `${group.list.filter((os) => highlights.has(os.build)).length} releases`}
-                    </span>
-                  </h2>
-
-                  {!showAll ? (
-                    <ul className={GRID}>
-                      {group.list
-                        .filter((os) => highlights.has(os.build))
-                        .map((os) => (
-                          <li
-                            key={`${group.name}-${os.version}-${os.build}`}
-                            className="list-none"
-                          >
-                            <Link
-                              data-nav-item
-                              href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
-                              className={cn(
-                                "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
-                                os.beta
-                                  ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
-                                  : "border-border hover:border-foreground/20",
-                              )}
-                            >
-                              {hasCodename(os) && (
-                                <div className="text-xs text-muted-foreground mb-1 truncate">
-                                  {os.name}
-                                </div>
-                              )}
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-medium flex items-center gap-1.5">
-                                  {os.version}
-                                  {os.beta && <BetaBadge />}
-                                </span>
-                                <span className="text-xs text-muted-foreground font-mono">
-                                  {os.build}
-                                </span>
-                              </div>
-                            </Link>
-                          </li>
-                        ))}
-                    </ul>
-                  ) : (
-                    <div className="space-y-4">
-                      {majorGroups.map((majorGroup) => (
-                        <div key={majorGroup.major}>
-                          <h3 className="text-xs font-medium text-muted-foreground mb-2">
-                            {getPlatformName(group.name)} {majorGroup.major}
-                          </h3>
-                          <ul className={GRID}>
-                            {majorGroup.versions.map((os) => (
-                              <li
-                                key={`${group.name}-${os.version}-${os.build}`}
-                                className="list-none"
-                              >
-                                <Link
-                                  data-nav-item
-                                  href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
-                                  className={cn(
-                                    "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
-                                    os.beta
-                                      ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
-                                      : "border-border hover:border-foreground/20",
-                                  )}
-                                >
-                                  {hasCodename(os) && (
-                                    <div className="text-xs text-muted-foreground mb-1 truncate">
-                                      {os.name}
-                                    </div>
-                                  )}
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-medium flex items-center gap-1.5">
-                                      {os.version}
-                                      {os.beta && <BetaBadge />}
-                                    </span>
-                                    <span className="text-xs text-muted-foreground font-mono">
-                                      {os.build}
-                                    </span>
-                                  </div>
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </>
+        </Frame>
       )}
     </div>
   );
 }
 
+type Line = {
+  id: string;
+  title: string;
+  sources: { group: string; list: OS[] }[];
+};
+
+/** The lines of releases: iOS; the Mac (macOS, then OS X); any other. */
+function linesOf(groups: Group[]): Line[] {
+  const byName = new Map(groups.map((g) => [g.name, g]));
+  const result: Line[] = [];
+  const ios = byName.get("iOS");
+  if (ios)
+    result.push({
+      id: "iOS",
+      title: "iOS",
+      sources: [{ group: "iOS", list: ios.list }],
+    });
+  const mac = ["mac", "osx"]
+    .map((name) => byName.get(name))
+    .filter((g): g is Group => Boolean(g))
+    .map((g) => ({ group: g.name, list: g.list }));
+  if (mac.length)
+    result.push({
+      id: "mac",
+      // macOS, the successor's name, for the whole line, whichever of its
+      // groups a filter leaves (the tab's label doesn't change as you type).
+      title: getPlatformName("mac"),
+      sources: mac,
+    });
+  for (const g of groups)
+    if (!["iOS", "mac", "osx"].includes(g.name))
+      result.push({
+        id: g.name,
+        title: getPlatformName(g.name),
+        sources: [{ group: g.name, list: g.list }],
+      });
+  return result;
+}
+
 /**
- * Show one platform (or all: pressing the shown one again). A segmented
- * control styled like the header's others (Major Releases / All Builds,
- * Keys / Files), so they line up: same track, padding and height.
+ * The frame both views sit in, centred: the timeline's width (its widest
+ * row: a build 6.5rem + 0.25rem gap; the axis 6.5rem + 1.5rem gap; a size
+ * up from 2400px), plus, on very wide screens, the panel and its gap; at
+ * most the window. Its variables are the timeline's too (--tw).
  */
-function PlatformFilter({
-  groups,
-  selected,
-  onToggle,
-  className,
+export function Frame({
+  widest,
+  children,
 }: {
-  groups: Group[];
-  selected: string | null;
-  onToggle: (name: string) => void;
-  className?: string;
+  widest: number;
+  children: React.ReactNode;
 }) {
   return (
-    <fieldset
-      className={cn(
-        "m-0 min-w-0 inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]",
-        className,
-      )}
+    <div
+      className="mx-auto w-[var(--frame)] max-w-full [--axis:8rem] [--frame:var(--tw)] [--leaf:6.75rem] min-[1800px]:[--frame:calc(var(--tw)+28.5rem)] min-[2400px]:[--axis:9.5rem] min-[2400px]:[--frame:calc(var(--tw)+44rem)] min-[2400px]:[--leaf:8.875rem]"
+      style={
+        {
+          "--tw": `calc(${widest} * var(--leaf) + var(--axis))`,
+        } as React.CSSProperties
+      }
     >
-      <legend className="sr-only">Platform</legend>
-      {groups.map((group) => {
-        const active = selected === group.name;
-        return (
-          <button
-            type="button"
-            key={group.name}
-            onClick={() => onToggle(group.name)}
-            aria-pressed={active}
-            className={cn(
-              "flex items-center rounded-md px-2.5 text-sm transition-colors sm:px-3",
-              active
-                ? "bg-background font-medium text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {getPlatformName(group.name)}
-          </button>
-        );
-      })}
-    </fieldset>
+      {children}
+    </div>
   );
 }

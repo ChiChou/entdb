@@ -160,13 +160,14 @@ export function ReleaseTimeline({
             "a[data-nav-item]",
           ),
         ];
-        // Rows run oldest to newest, newest version first: the latest is
-        // the first row's last; the oldest, the last row's first.
+        // Each row lists its builds newest first (laid right to left),
+        // newest version first: the latest is the first row's first; the
+        // oldest, the last row's last.
         const rows = [...event.currentTarget.querySelectorAll("ul")];
         const target =
           event.key === "Home"
-            ? rows[0]?.querySelector<HTMLElement>("li:last-child a")
-            : rows.at(-1)?.querySelector<HTMLElement>("li:first-child a");
+            ? rows[0]?.querySelector<HTMLElement>("li:first-child a")
+            : rows.at(-1)?.querySelector<HTMLElement>("li:last-child a");
         if (!target || items.length === 0) return;
         event.preventDefault();
         target.focus();
@@ -211,12 +212,20 @@ export function ReleaseTimeline({
               )}
             </div>
           </div>
-          <ul className="col-start-1 row-start-1 flex flex-wrap justify-end gap-1 min-[2400px]:gap-1.5">
-            {stop.builds.map((os, j) => {
-              // The newest build of each version stands out, last in its
-              // row, flush right: down the line, the eye runs along them
-              // (the releases most visits want).
-              const latest = j === stop.builds.length - 1;
+          <ul
+            // Filled from the newest end: newest first, laid right to left
+            // (row-reverse), lines stacking upwards (wrap-reverse). So the
+            // whole version reads like text, oldest to newest, left to right
+            // and top to bottom, ending with the newest, bottom right; every
+            // line is full but the first, whose gap is at the oldest end
+            // (top left).
+            className="col-start-1 row-start-1 flex flex-row-reverse flex-wrap-reverse gap-1 min-[2400px]:gap-1.5"
+          >
+            {[...stop.builds].reverse().map((os, j) => {
+              // The newest build of each version stands out, first (bottom
+              // right): down the line, the eye runs along them (the releases
+              // most visits want).
+              const latest = j === 0;
               const key = buildKey(stop.group, os);
               const card = open?.key === key && renderCard;
               return (
