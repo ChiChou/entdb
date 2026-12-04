@@ -99,8 +99,8 @@ export function ViewToolbar({
     // Below 2xl (from 2xl it's all in the header, navtop.tsx): the view
     // switch and the view's own control from the left, as they are in the
     // header; the Time Machine at the right, under the header's icons. On a
-    // phone the switch is icons (named on hover) and the Time Machine loses
-    // its arrow; it wraps rather than overflow. Set apart from the list
+    // phone the switch and the Time Machine are icons (named on hover), so
+    // it all stays one row; it wraps rather than overflow. Set apart from the list
     // below (more on tall screens).
     <div className="mb-10 flex flex-wrap items-center gap-2 2xl:hidden [@media(min-height:900px)]:mb-14">
       <ViewControls view={view} lead={lead} />
@@ -191,13 +191,17 @@ export function ViewControls({
 /** The way into the Time Machine: in the toolbar, or (from lg) the header. */
 export function TimeMachineLink() {
   return (
+    // On a phone, the icon (named for screen readers and on hover): the
+    // toolbar's one row has no room for the words.
     <Link
       href="/time-machine"
-      className="depth-banner group relative inline-flex h-9 shrink-0 items-center gap-2 overflow-hidden rounded-lg border px-3 text-sm font-medium transition-colors hover:border-primary/50"
+      aria-label="Time Machine"
+      title="Time Machine"
+      className="depth-banner group relative inline-flex h-9 shrink-0 items-center gap-2 overflow-hidden rounded-lg border px-2.5 text-sm font-medium transition-colors hover:border-primary/50 sm:px-3"
     >
       <span className="depth-stars" aria-hidden="true" />
       <History className="relative h-4 w-4 text-primary" />
-      <span className="relative">Time Machine</span>
+      <span className="relative hidden sm:inline">Time Machine</span>
       <ArrowRight className="relative hidden h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:block" />
     </Link>
   );

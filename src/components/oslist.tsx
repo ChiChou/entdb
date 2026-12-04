@@ -136,10 +136,14 @@ export default function OSList() {
         <Link
           href={searchHref}
           data-search-link
-          className="relative flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-transparent pl-9 pr-9 text-sm text-muted-foreground shadow-xs transition-colors hover:border-foreground/30 hover:text-foreground dark:bg-input/30"
+          className="relative flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-transparent pl-9 pr-3 text-sm text-muted-foreground shadow-xs sm:pr-9 transition-colors hover:border-foreground/30 hover:text-foreground dark:bg-input/30"
         >
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
-          <span className="truncate">Search keys and paths...</span>
+          {/* A phone's box is too narrow for the whole hint. */}
+          <span className="truncate sm:hidden">Search...</span>
+          <span className="hidden truncate sm:inline">
+            Search keys and paths...
+          </span>
           <kbd
             className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:block"
             title="Press / to search"
