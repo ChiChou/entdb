@@ -146,7 +146,16 @@ export function KeyboardShortcuts({ os }: { os: string }) {
       switch (event.key) {
         case "/": {
           const input = headerFilter();
-          if (!input) return;
+          if (!input) {
+            // Home: its box is the way to /search.
+            const link = document.querySelector<HTMLElement>(
+              "[data-search-link]",
+            );
+            if (!link) return;
+            event.preventDefault();
+            link.click();
+            return;
+          }
           event.preventDefault();
           input.focus();
           input.select();
@@ -240,7 +249,7 @@ const SHORTCUTS: { title: string; items: [string[], string][] }[] = [
   {
     title: "Anywhere",
     items: [
-      [["/"], "Filter"],
+      [["/"], "Filter (search, on home)"],
       [["Esc"], "Clear / leave filter"],
       [["v"], "Switch version"],
       [["="], "Filter by value"],

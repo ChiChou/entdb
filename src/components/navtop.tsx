@@ -4,9 +4,22 @@ import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HEADER_PORTAL_ID } from "./header-portal";
+
+import { cn } from "@/lib/utils";
+import {
+  HEADER_PORTAL_END_ID,
+  HEADER_PORTAL_ID,
+  HEADER_PORTAL_LEFT_ID,
+} from "./header-portal";
 import { KeyboardShortcuts } from "./keyboard-shortcuts";
 import { VersionSwitcher } from "./version-switcher";
+
+/**
+ * Glass, no border: content scrolling under it shows through, blurred,
+ * which marks the edge; nearly opaque where blur isn't supported.
+ */
+const HEADER =
+  "sticky top-0 z-50 shrink-0 bg-background/95 supports-[backdrop-filter]:bg-background/70 supports-[backdrop-filter]:backdrop-blur-xl supports-[backdrop-filter]:backdrop-saturate-150";
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -90,6 +103,8 @@ export function NavTop() {
   const searchParams = useSearchParams();
 
   const isHome = pathname === "/";
+  const isSearch = pathname === "/search";
+
   const isOSPage = pathname.startsWith("/os/");
   const os = searchParams.get("os") || "";
 
@@ -102,20 +117,54 @@ export function NavTop() {
         : "keys";
 
   const showHeaderControls =
-    isHome ||
-    (isOSPage &&
-      (currentPage === "keys" ||
-        currentPage === "files" ||
-        currentPage === "find"));
+    isOSPage &&
+    (currentPage === "keys" ||
+      currentPage === "files" ||
+      currentPage === "find");
+
+  // Home and /search: the search box centred, in the same place on both
+  // (opening search moves nothing); each page's other controls on the left
+  // by the logo, the home's Time Machine on the right by the icons (from
+  // 2xl / xl: below, the pages put them in a row under the header). On a
+  // phone: the logo, the box across, the icons.
+  if (isHome || isSearch)
+    return (
+      <header className={HEADER}>
+        <div className="flex items-center gap-4 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,32rem)_minmax(0,1fr)] md:px-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <h1 className="shrink-0 text-xl font-bold">
+              <Link
+                href="/"
+                className="transition-colors hover:text-muted-foreground"
+              >
+                entdb
+              </Link>
+            </h1>
+            <div
+              id={HEADER_PORTAL_LEFT_ID}
+              className="flex min-w-0 items-center gap-2"
+            />
+          </div>
+          <div
+            id={HEADER_PORTAL_ID}
+            className="flex min-w-0 flex-1 items-center"
+          />
+          <div className="flex shrink-0 items-center gap-2 justify-self-end">
+            <div id={HEADER_PORTAL_END_ID} className="flex items-center" />
+            <div className="flex items-center">
+              <KeyboardShortcuts os={os} />
+              <ThemeToggle />
+            </div>
+          </div>
+        </div>
+      </header>
+    );
 
   return (
-    // Glass, no border: content scrolling under it shows through, blurred,
-    // which marks the edge; nearly opaque where blur isn't supported.
-    <header className="sticky top-0 z-50 shrink-0 bg-background/95 supports-[backdrop-filter]:bg-background/70 supports-[backdrop-filter]:backdrop-blur-xl supports-[backdrop-filter]:backdrop-saturate-150">
+    <header className={HEADER}>
       {/*
         Four pieces: the logo, the page's controls (a release's version and
-        Keys/Files; none on home, whose are in its toolbar), the filter, the
-        icons.
+        Keys/Files), the filter, the icons.
         - Below lg: row 1 is the logo, the filter across, the icons (the
           theme toggle in the corner); row 2, the page's controls.
         - lg: one row, logo and page controls, the filter, the icons.
@@ -124,7 +173,13 @@ export function NavTop() {
         lg ("contents" below, so each takes its own place in the rows).
         Controls share one height (h-9) so everything lines up.
       */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6 lg:flex-nowrap 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)]">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6 lg:flex-nowrap",
+          // On 2xl, the filter centred.
+          "2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)]",
+        )}
+      >
         <div className="contents lg:flex lg:min-w-0 lg:items-center lg:gap-4 2xl:col-start-1">
           <h1 className="order-1 shrink-0 text-xl font-bold lg:order-none">
             <Link
@@ -134,8 +189,7 @@ export function NavTop() {
               entdb
             </Link>
           </h1>
-          {/* Hidden when the page has none (home: its controls are in its
-              toolbar), so no empty row. */}
+          {/* Hidden when the page has none, so no empty row. */}
           <div className="order-4 flex w-full min-w-0 items-center gap-2 empty:hidden lg:order-none lg:w-auto">
             {isOSPage && os && (
               <OSBreadcrumb os={os} currentPage={currentPage} />

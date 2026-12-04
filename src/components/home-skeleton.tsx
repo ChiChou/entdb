@@ -1,7 +1,7 @@
 /**
  * The home page while its lists load, shaped like what it becomes
  * (oslist.tsx, directory-tabs.tsx, release-timeline.tsx), so nothing jumps
- * when they arrive: the view toolbar, then the timeline (centred at its
+ * when they arrive (the view toolbar is the real one, oslist.tsx): the timeline (centred at its
  * width; beside it the panel, on very wide screens), or the grid.
  */
 
@@ -12,18 +12,6 @@ const ROWS = [4, 7, 8, 8, 8, 9, 9, 8, 5, 5, 4, 4, 5, 2, 2, 2, 4, 2, 3];
 
 /** Placeholder widths that vary but don't flicker between renders. */
 const widths = ["w-12", "w-14", "w-16", "w-10", "w-14"];
-
-/** The view toolbar's shape (view-toolbar.tsx). */
-function ToolbarSkeleton() {
-  return (
-    // Shaped like the toolbar (view-toolbar.tsx): one centred group.
-    <div className="col-span-full mb-10 flex flex-wrap items-center justify-center gap-2 [@media(min-height:900px)]:mb-14">
-      <Skeleton className="h-9 w-20 rounded-lg sm:w-[13.5rem]" />
-      <Skeleton className="h-9 w-[9.5rem] rounded-lg" />
-      <Skeleton className="h-9 w-36 rounded-lg" />
-    </div>
-  );
-}
 
 /** The grid view's sections (grid-view.tsx): iOS, macOS, OS X. */
 const SECTIONS = [
@@ -36,7 +24,6 @@ export function HomeSkeleton({ grid = false }: { grid?: boolean }) {
   if (grid)
     return (
       <div aria-busy="true" aria-label="Loading builds">
-        <ToolbarSkeleton />
         {SECTIONS.map(({ cards, codenames }, n) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder sections
           <section key={n} className="mt-10 first:mt-0">
@@ -64,7 +51,6 @@ export function HomeSkeleton({ grid = false }: { grid?: boolean }) {
     <div aria-busy="true" aria-label="Loading builds">
       <div>
         <div className="grid grid-cols-1 items-start min-[1800px]:grid-cols-[minmax(0,1fr)_26rem] min-[1800px]:gap-x-10 min-[2400px]:grid-cols-[minmax(0,1fr)_40rem] min-[2400px]:gap-x-16">
-          <ToolbarSkeleton />
           <ol className="w-[var(--tw)] max-w-full">
             {ROWS.map((count, i) => (
               <li

@@ -1,22 +1,27 @@
 "use client";
 
-import { Search, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { Search } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
-import { useQueryFilter } from "@/hooks/use-query-filter";
 import { arrowNavigate } from "@/lib/arrow-nav";
 import { dataURL } from "@/lib/env";
+import { navigate } from "@/lib/navigate";
 import type { Group, OS } from "@/lib/types";
 import { DirectoryTabs } from "./directory-tabs";
 import { GridView } from "./grid-view";
 import { HeaderPortal } from "./header-portal";
-import { HomeSearch } from "./home-search";
 import { HomeSkeleton } from "./home-skeleton";
+import { PlatformTabs, usePlatformLine } from "./platform-tabs";
 import { widestRow } from "./release-timeline";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { ViewToolbar, useRememberedView, viewOf } from "./view-toolbar";
+import {
+  TimeMachineLink,
+  ViewControls,
+  ViewToolbar,
+  useRememberedView,
+  viewOf,
+} from "./view-toolbar";
 
 function responseOK(r: Response) {
   if (!r.ok) {
@@ -31,6 +36,9 @@ const PLATFORM_NAMES: Record<string, string> = {
   osx: "OS X",
 };
 
+/** The home page's lines: iOS; the Mac (macOS, OS X running on into it). */
+const LINE_IDS = ["iOS", "mac"];
+
 export function getPlatformName(key: string): string {
   return PLATFORM_NAMES[key] || key;
 }
@@ -43,7 +51,15 @@ export default function OSList() {
   useRememberedView();
   const [loading, setLoading] = useState(true);
   const [groups, setGroups] = useState<Group[]>([]);
-  const { keyword, setKeyword, debouncedKeyword } = useQueryFilter("q", 200);
+  // A search link from before /search (?q= on home): opened there.
+  const router = useRouter();
+  const legacyQuery = params.get("q");
+  useEffect(() => {
+    if (legacyQuery === null) return;
+    const next = new URLSearchParams(window.location.search);
+    next.delete("view");
+    navigate(router, `/search?${next.toString()}`, { replace: true });
+  }, [legacyQuery, router]);
 
   useEffect(() => {
     setLoading(true);
@@ -73,100 +89,103 @@ export default function OSList() {
       .finally(() => setLoading(false));
   }, []);
 
-  // A query searches keys and paths (home-search.tsx); its results take
-  // the list's place until it's cleared.
-  const searching = debouncedKeyword.trim().length > 0;
-
   // One timeline per line of releases. OS X and macOS are one line (a new
   // name, not a new platform): macOS, then OS X.
   const lines = useMemo(() => linesOf(groups), [groups]);
+  // iOS or macOS, for the timeline (the grid shows all); 1, 2 choose
+  // while it's on screen. The same choice as /search's.
+  const [lineId, chooseLine] = usePlatformLine(LINE_IDS, view === "timeline");
+  const platformTabs = (controls: (id: string) => string) => (
+    <PlatformTabs
+      lines={
+        lines.length
+          ? lines.map((l) => ({
+              id: l.id,
+              title: l.title,
+              count: l.sources.reduce((sum, s) => sum + s.list.length, 0),
+            }))
+          : LINE_IDS.map((id) => ({ id, title: getPlatformName(id) }))
+      }
+      value={lineId}
+      onChange={chooseLine}
+      controls={controls}
+    />
+  );
   // The frame both views share (AGENTS.md: the view switch stays put): the
   // timeline's width, its widest row, plus the panel on very wide screens.
-  const widest = useMemo(() => widestRow(lines.map((l) => l.sources)), [lines]);
+  // (9 before the lists load: the longest row iOS has had.)
+  const widest = useMemo(
+    () => (lines.length ? widestRow(lines.map((l) => l.sources)) : 9),
+    [lines],
+  );
+
+  const searchHref = lineId === "mac" ? "/search?platform=mac" : "/search";
+  // In the timeline, the platform tabs follow the view switch (the grid
+  // puts All builds there).
+  const timelineTabs =
+    view === "timeline" ? platformTabs((id) => `timeline-${id}`) : undefined;
 
   return (
     // Arrow keys move between builds by position (the timeline's rows).
     <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
-      {/* The search is usable before the list loads (no header shift). */}
+      {/* The header (navtop.tsx): the box centred, the way to /search
+          (looking like the box it opens, on the platform shown here); from
+          2xl the view controls by the logo and the Time Machine by the
+          icons (below, in the toolbar under the header). */}
       <HeaderPortal>
-        <div className="relative min-w-0 flex-1 2xl:w-[32rem] 2xl:flex-none">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            type="text"
-            placeholder="Search keys and paths..."
-            aria-label="Search entitlement keys and binary paths"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            onKeyDown={(event) => {
-              // Enter opens the first result; ↓ moves into the results.
-              const first = document.querySelector<HTMLElement>(
-                "[data-search-result]",
-              );
-              if (!first) return;
-              if (event.key === "Enter") {
-                event.preventDefault();
-                first.click();
-              } else if (event.key === "ArrowDown") {
-                event.preventDefault();
-                first.focus();
-              }
-            }}
-            className="pl-9 pr-9"
-          />
-          {!keyword && (
-            <kbd
-              className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:block"
-              title="Press / to search"
-            >
-              /
-            </kbd>
-          )}
-          {keyword && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setKeyword("")}
-              aria-label="Clear search"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
+        <Link
+          href={searchHref}
+          data-search-link
+          className="relative flex h-9 min-w-0 flex-1 items-center rounded-md border border-input bg-transparent pl-9 pr-9 text-sm text-muted-foreground shadow-xs transition-colors hover:border-foreground/30 hover:text-foreground dark:bg-input/30"
+        >
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" />
+          <span className="truncate">Search keys and paths...</span>
+          <kbd
+            className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:block"
+            title="Press / to search"
+          >
+            /
+          </kbd>
+        </Link>
+      </HeaderPortal>
+      <HeaderPortal position="left">
+        <div className="hidden items-center gap-2 2xl:flex">
+          <ViewControls view={view} lead={timelineTabs} />
+        </div>
+      </HeaderPortal>
+      <HeaderPortal position="end">
+        <div className="hidden 2xl:flex">
+          <TimeMachineLink />
         </div>
       </HeaderPortal>
 
-      {searching && <HomeSearch query={debouncedKeyword} />}
+      {/* Below 2xl: the same controls in a row of their own, from the left
+          (as in the header), the Time Machine at the right. */}
+      <ViewToolbar view={view} lead={timelineTabs} />
 
-      {!searching && loading && (
+      {loading && (
         // Shaped like whichever layout the page becomes.
-        // In the frame, sized for the longest row iOS has had (9 builds).
-        <Frame widest={9}>
+        <Frame widest={widest}>
           <HomeSkeleton grid={view !== "timeline"} />
         </Frame>
       )}
 
-      {!searching && !loading && groups.length === 0 && (
+      {!loading && groups.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
           Failed to fetch OS list
         </div>
       )}
 
-      {!searching && !loading && groups.length > 0 && (
+      {!loading && groups.length > 0 && (
         <Frame widest={widest}>
           {view === "timeline" ? (
             // One timeline at a time, under tabs (iOS; the Mac, OS X
             // running on into macOS); very wide screens add a panel with
             // the latest release. The toolbar heads it.
-            <DirectoryTabs
-              lines={lines}
-              toolbar={(tabs) => <ViewToolbar view="timeline" lead={tabs} />}
-            />
+            <DirectoryTabs lines={lines} lineId={lineId} />
           ) : (
             // The earlier home page's grid, for whoever prefers it.
-            <>
-              <ViewToolbar view={view} />
-              <GridView groups={groups} all={view === "all"} />
-            </>
+            <GridView groups={groups} all={view === "all"} />
           )}
         </Frame>
       )}

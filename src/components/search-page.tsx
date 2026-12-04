@@ -1,0 +1,123 @@
+"use client";
+
+/**
+ * /search: entitlement keys and binary paths in the latest build of a
+ * platform. The box (in the header, where every page's filter is) and the
+ * platform after it; the results below (home-search.tsx). The query and the
+ * platform are in the URL (?q=, ?platform=), so a search can be reloaded or
+ * shared. The logo leads back home.
+ */
+
+import { Search, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+
+import { HeaderPortal } from "@/components/header-portal";
+import { HomeSearch } from "@/components/home-search";
+import {
+  HOME_LINES,
+  PlatformTabs,
+  usePlatformLine,
+} from "@/components/platform-tabs";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useQueryFilter } from "@/hooks/use-query-filter";
+import { arrowNavigate } from "@/lib/arrow-nav";
+import { navigate } from "@/lib/navigate";
+
+export function SearchPage() {
+  const router = useRouter();
+  // The URL follows typing after a pause (one write per pause, not one
+  // per keystroke); the search runs on the same pause.
+  const { keyword, setKeyword, debouncedKeyword } = useQueryFilter("q", 300);
+  // The same choice as the home timeline's (keys 1, 2 too).
+  const [lineId, chooseLine] = usePlatformLine(
+    HOME_LINES.map((l) => l.id),
+    true,
+  );
+
+  const tabs = (size: "default" | "sm" = "default") => (
+    <PlatformTabs
+      lines={HOME_LINES}
+      value={lineId}
+      onChange={chooseLine}
+      controls={() => "search-results"}
+      size={size}
+    />
+  );
+
+  useEffect(() => {
+    const q = debouncedKeyword.trim();
+    document.title = q
+      ? `Search "${q}" - Entitlement Database`
+      : "Search - Entitlement Database";
+  }, [debouncedKeyword]);
+
+  return (
+    // Arrow keys move between results by position (the keys' grid).
+    <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
+      <HeaderPortal>
+        {/* Centred, where home's box is (navtop.tsx): opening search
+            moves nothing. */}
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            // Opened to search: ready to type.
+            autoFocus
+            placeholder="Search keys and paths..."
+            aria-label="Search entitlement keys and binary paths"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(event) => {
+              // Escape with nothing typed: back home (with text, the page's
+              // shortcut clears it first: keyboard-shortcuts.tsx).
+              if (event.key === "Escape" && !keyword) {
+                event.preventDefault();
+                event.stopPropagation();
+                navigate(router, lineId === "mac" ? "/?platform=mac" : "/");
+                return;
+              }
+              // Enter opens the first result; ↓ moves into the results.
+              const first = document.querySelector<HTMLElement>(
+                "[data-search-result]",
+              );
+              if (!first) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                first.click();
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
+            // Room on the right for the clear button and (from sm) the
+            // platform, inside the box: what it searches.
+            className="pl-9 pr-9 sm:pr-44 [&::-webkit-search-cancel-button]:hidden"
+          />
+          {keyword && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setKeyword("")}
+              aria-label="Clear search"
+              className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2 p-0 sm:right-[8.5rem]"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+          {/* The box's scope, inside it at the right (from sm). */}
+          <div className="absolute right-1 top-1/2 hidden -translate-y-1/2 sm:flex">
+            {tabs("sm")}
+          </div>
+        </div>
+      </HeaderPortal>
+
+      {/* On a phone the box has no room for its scope: a row of its own. */}
+      <div className="mt-2 flex justify-center sm:hidden">{tabs()}</div>
+
+      {/* Before a query too: it names the build searched. */}
+      <HomeSearch query={debouncedKeyword} group={lineId} />
+    </div>
+  );
+}

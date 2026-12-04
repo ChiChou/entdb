@@ -1,19 +1,28 @@
 "use client";
 
 /**
- * The home page's search: entitlement keys and binary paths, in the latest
- * build of each platform (iOS, macOS). Each build's record lists every key
- * (with how many binaries have it) and every path; the two are fetched the
- * first time a search runs (about 150 KB compressed), then matched here.
+ * The home page's search: entitlement keys and binary paths in the latest
+ * build of the chosen platform (iOS or macOS: the platform tabs, ?platform=).
+ * That build's record lists every key and every path; it's fetched the first time that platform is searched (about
+ * 80 KB compressed), then matched here.
  *
- * Results replace the timeline while there's a query (?q=, so a search can
- * be linked). A key opens the binaries that have it; a path, the binary's
- * entitlements; either in the build it was found in, one link per platform.
+ * Results replace the list while there's a query (?q=, so a search can be
+ * linked). A key opens the binaries that have it; a path, the binary's
+ * entitlements; both in that build.
+ *
+ * Kept light while typing: the query arrives after a pause (oslist.tsx),
+ * the list renders behind typing (a deferred value), and only so many rows
+ * at a time ("Show more"): a two-letter query matches thousands.
  */
 
-import { Check } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import {
+  Fragment,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 
 import { getPlatformName } from "@/components/oslist";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,81 +30,51 @@ import { createEngine } from "@/lib/engine";
 import { versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 
-/** The platforms searched, in the order their links are listed. */
-const PLATFORMS = ["iOS", "mac"];
-
-/** Results shown before "Show all". */
-const FIRST = 50;
+/** Rows shown at first, and added by each "Show more". */
+const PAGE = 100;
 
 /** A search shorter than this would match nearly everything. */
 export const MIN_QUERY = 2;
 
-interface Source {
-  group: string;
-  os: OS;
-}
-
-/** One key or path, and where it is (with the key's binary count). */
+/** One key or path. */
 interface Entry {
   name: string;
   lower: string;
-  in: { source: Source; count?: number }[];
 }
 
 interface Index {
-  sources: Source[];
+  group: string;
+  os: OS;
   keys: Entry[];
   paths: Entry[];
 }
 
-let loading: Promise<Index> | null = null;
+const indexes = new Map<string, Promise<Index>>();
 
-/** Built once per page load, on the first search. */
-function loadIndex(): Promise<Index> {
-  loading ??= (async () => {
-    const sources: Source[] = [];
-    const keys = new Map<string, Entry>();
-    const paths = new Map<string, Entry>();
-    const add = (
-      map: Map<string, Entry>,
-      name: string,
-      source: Source,
-      count?: number,
-    ) => {
-      let entry = map.get(name);
-      if (!entry) {
-        entry = { name, lower: name.toLowerCase(), in: [] };
-        map.set(name, entry);
-      }
-      entry.in.push({ source, count });
+/** A platform's latest build, loaded once per page on its first search. */
+function loadIndex(group: string): Promise<Index> {
+  const cached = indexes.get(group);
+  if (cached) return cached;
+  const loading = (async () => {
+    const engine = await createEngine(group);
+    // listOS is oldest first: the latest is the last.
+    const os = (await engine.listOS()).at(-1);
+    if (!os) throw new Error(`No builds for ${group}`);
+    const tag = versionTag(os);
+    const [keys, paths] = await Promise.all([
+      engine.getKeys(tag),
+      engine.getPaths(tag),
+    ]);
+    return {
+      group,
+      os,
+      keys: keys.map((name) => ({ name, lower: name.toLowerCase() })),
+      paths: paths.map((name) => ({ name, lower: name.toLowerCase() })),
     };
-    const records = await Promise.all(
-      PLATFORMS.map(async (group) => {
-        const engine = await createEngine(group);
-        // listOS is oldest first: the latest is the last.
-        const os = (await engine.listOS()).at(-1);
-        if (!os) return null;
-        const tag = versionTag(os);
-        const [counts, list] = await Promise.all([
-          engine.getKeyCounts(tag),
-          engine.getPaths(tag),
-        ]);
-        return { source: { group, os }, counts, list };
-      }),
-    );
-    for (const record of records) {
-      if (!record) continue;
-      sources.push(record.source);
-      for (const [key, count] of record.counts)
-        add(keys, key, record.source, count);
-      for (const path of record.list) add(paths, path, record.source);
-    }
-    return { sources, keys: [...keys.values()], paths: [...paths.values()] };
   })();
+  indexes.set(group, loading);
   // A failed load can be retried by the next search.
-  loading.catch(() => {
-    loading = null;
-  });
+  loading.catch(() => indexes.delete(group));
   return loading;
 }
 
@@ -104,7 +83,9 @@ const SEGMENT_START = /[./\-_\s]/;
 /**
  * Every word must appear. Ranked: the whole name; then a match at the start
  * of a segment (`persona` in com.apple.private.persona-mgmt; a path's own
- * name before its folders); then anywhere; shorter names first.
+ * name before its folders); then anywhere. Alphabetical within each, so a
+ * namespace's keys stay together (com.apple.siri.activation, then
+ * com.apple.siri.activation.assertion).
  */
 function search(entries: Entry[], words: string[], isPath: boolean) {
   const hits: { entry: Entry; rank: number }[] = [];
@@ -124,144 +105,152 @@ function search(entries: Entry[], words: string[], isPath: boolean) {
   hits.sort(
     (a, b) =>
       a.rank - b.rank ||
-      a.entry.name.length - b.entry.name.length ||
-      a.entry.name.localeCompare(b.entry.name),
+      (a.entry.lower < b.entry.lower
+        ? -1
+        : a.entry.lower > b.entry.lower
+          ? 1
+          : 0),
   );
   return hits.map((hit) => hit.entry);
 }
 
-function keyHref(source: Source, key: string) {
-  const os = encodeURIComponent(`${source.group}/${versionTag(source.os)}`);
-  return `/os/find?os=${os}&key=${encodeURIComponent(key)}`;
-}
-
-function pathHref(source: Source, path: string) {
-  const os = encodeURIComponent(`${source.group}/${versionTag(source.os)}`);
-  return `/os/bin?os=${os}&path=${encodeURIComponent(path)}`;
-}
-
-export function HomeSearch({ query }: { query: string }) {
+export function HomeSearch({
+  query,
+  group,
+}: {
+  query: string;
+  /** The platform searched: iOS or mac. */
+  group: string;
+}) {
   const [index, setIndex] = useState<Index | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadIndex()
+    setFailed(false);
+    loadIndex(group)
       .then((loaded) => live && setIndex(loaded))
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, []);
+  }, [group]);
 
+  // Typing stays responsive while a long list renders.
+  const deferred = useDeferredValue(query);
   const words = useMemo(
-    () => query.toLowerCase().split(/\s+/).filter(Boolean),
-    [query],
+    () => deferred.toLowerCase().split(/\s+/).filter(Boolean),
+    [deferred],
   );
   const short = words.join(" ").length < MIN_QUERY;
+  // This platform's index (switching shows the skeleton till it's in).
+  const current = index?.group === group ? index : null;
 
   const results = useMemo(() => {
-    if (!index || short) return null;
+    if (!current || short) return null;
     return {
-      keys: search(index.keys, words, false),
-      paths: search(index.paths, words, true),
+      keys: search(current.keys, words, false),
+      paths: search(current.paths, words, true),
     };
-  }, [index, words, short]);
+  }, [current, words, short]);
+
+  const build = current && (
+    <span className="text-foreground tabular-nums">
+      {getPlatformName(current.group)} {current.os.version}
+    </span>
+  );
+  const os = current
+    ? encodeURIComponent(`${current.group}/${versionTag(current.os)}`)
+    : "";
 
   return (
-    // Set apart from the header as the toolbar is (view-toolbar.tsx).
-    <div className="mx-auto max-w-3xl pt-6 [@media(min-height:900px)]:pt-10">
+    // One readable width, centred: the key grid and the path list share
+    // its edges (a very wide screen gets margins, not more columns).
+    // Set apart from the header as the toolbar is elsewhere.
+    <div
+      id="search-results"
+      className="mx-auto max-w-[110rem] pt-6 [@media(min-height:900px)]:pt-10"
+    >
       {failed ? (
         <p className="py-12 text-center text-muted-foreground">
-          Couldn't load the builds to search.
+          Couldn't load the build to search.
+        </p>
+      ) : words.length === 0 ? (
+        // No query yet: what a search covers, following the platform.
+        <p className="py-12 text-center text-muted-foreground">
+          Search entitlement keys and binary paths in{" "}
+          {build ?? (
+            <span className="text-foreground">{getPlatformName(group)}</span>
+          )}
+          .
         </p>
       ) : short ? (
         <p className="py-12 text-center text-muted-foreground">
           Type at least {MIN_QUERY} characters to search keys and paths.
         </p>
-      ) : !index || !results ? (
+      ) : !current || !results ? (
         <ResultsSkeleton />
       ) : results.keys.length + results.paths.length === 0 ? (
         <p className="py-12 text-center text-muted-foreground">
-          No keys or paths match “{query.trim()}” in{" "}
-          <Builds sources={index.sources} />.
+          No keys or paths match “{deferred.trim()}” in {build}, the latest
+          build.
         </p>
       ) : (
-        <div className="space-y-12">
-          {results.keys.length > 0 && (
-            <ResultList
-              sources={index.sources}
-              title="Keys"
-              entries={results.keys}
-              words={words}
-              href={keyHref}
-              counted
-              // Remount (back to the first results) for a new query.
-              key={`keys:${query}`}
-            />
-          )}
-          {results.paths.length > 0 && (
-            <ResultList
-              sources={index.sources}
-              title="Paths"
-              entries={results.paths}
-              words={words}
-              href={pathHref}
-              paths
-              key={`paths:${query}`}
-            />
-          )}
-        </div>
+        <>
+          <p className="mb-5 text-sm text-muted-foreground">
+            In {build}, the latest build.
+          </p>
+          <div className="space-y-12">
+            {results.keys.length > 0 && (
+              <ResultList
+                title="Keys"
+                entries={results.keys}
+                words={words}
+                href={(key) =>
+                  `/os/find?os=${os}&key=${encodeURIComponent(key)}`
+                }
+                // Remount (back to the first page) for a new search.
+                key={`keys:${group}:${deferred}`}
+              />
+            )}
+            {results.paths.length > 0 && (
+              <ResultList
+                title="Paths"
+                entries={results.paths}
+                words={words}
+                href={(path) =>
+                  `/os/bin?os=${os}&path=${encodeURIComponent(path)}`
+                }
+                paths
+                key={`paths:${group}:${deferred}`}
+              />
+            )}
+          </div>
+        </>
       )}
     </div>
   );
 }
-
-/** "iOS 27.3 and macOS 27.3". */
-function Builds({ sources }: { sources: Source[] }) {
-  return (
-    <>
-      {sources.map((source, n) => (
-        <span key={source.group}>
-          {n > 0 && (n === sources.length - 1 ? " and " : ", ")}
-          <span className="text-foreground tabular-nums">
-            {getPlatformName(source.group)} {source.os.version}
-          </span>
-        </span>
-      ))}
-    </>
-  );
-}
-
-/** Each platform's column: fixed, so they line up down the list. */
-const COLUMN = "w-16 shrink-0 text-right sm:w-20";
 
 function ResultList({
   title,
   entries,
   words,
   href,
-  counted = false,
   paths = false,
-  sources,
 }: {
   title: string;
   entries: Entry[];
   words: string[];
-  href: (source: Source, name: string) => string;
-  /** Keys: each platform's cell is how many binaries have it. */
-  counted?: boolean;
+  href: (name: string) => string;
   /** Paths: the folders dimmed, the file's own name stands out. */
   paths?: boolean;
-  /** The builds searched, one column each, empty where it isn't. */
-  sources: Source[];
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? entries : entries.slice(0, FIRST);
+  const [limit, setLimit] = useState(PAGE);
+  const shown = entries.slice(0, limit);
+  const rest = entries.length - shown.length;
   return (
     <section>
-      {/* The heading names the columns once (the build each is from),
-          rather than every row naming its platform. */}
       <header className="mb-1 flex items-end gap-4 border-b border-border pb-2">
         <h2 className="flex min-w-0 flex-1 items-baseline gap-2 text-lg font-semibold">
           {title}
@@ -269,39 +258,31 @@ function ResultList({
             {entries.length}
           </span>
         </h2>
-        {/* What the cells are: for keys, counts of binaries (not
-            versions, which the column labels are); for paths, a mark where
-            the binary is. */}
-        <div className="flex flex-col gap-0.5">
-          {counted && (
-            // Over both columns.
-            <span className="text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              Binaries
-            </span>
-          )}
-          <div className="flex gap-4">
-            {sources.map((source) => (
-              <span
-                key={source.group}
-                title={`The latest ${getPlatformName(source.group)} build, ${source.os.version} (${source.os.build})`}
-                className={`${COLUMN} text-xs text-muted-foreground tabular-nums`}
-              >
-                {getPlatformName(source.group)} {source.os.version}
-              </span>
-            ))}
-          </div>
-        </div>
       </header>
-      <ul className="divide-y divide-border/50">
+      {/* Keys (short) in as many columns as fit; paths (long) one a line,
+          across the page. */}
+      <ul
+        className={
+          paths
+            ? "divide-y divide-border/50"
+            : // Columns wide enough for most keys on one line (three or
+              // four in the width above), read down like an index: the
+              // order is alphabetical.
+              "columns-[26rem] gap-x-10 pt-1"
+        }
+      >
         {shown.map((entry) => (
-          <li key={entry.name} className="flex items-baseline gap-4 py-2">
-            {/* The name opens it where it was first found (iOS first). Long
-                names wrap after a / or . (AGENTS.md: no sideways scroll). */}
+          <li
+            key={entry.name}
+            className={paths ? "py-2" : "break-inside-avoid py-1"}
+          >
+            {/* Long names wrap after a / or . (AGENTS.md: no sideways
+                scroll). */}
             <Link
               data-nav-item
               data-search-result
-              href={href(entry.in[0].source, entry.name)}
-              className="group min-w-0 flex-1 font-mono text-sm leading-relaxed [overflow-wrap:anywhere] hover:text-primary focus-visible:text-primary"
+              href={href(entry.name)}
+              className="group block font-mono text-xs leading-relaxed sm:text-sm [overflow-wrap:anywhere] hover:text-primary focus-visible:text-primary"
             >
               <Highlight
                 text={entry.name}
@@ -309,56 +290,17 @@ function ResultList({
                 dimUntil={paths ? entry.name.lastIndexOf("/") + 1 : 0}
               />
             </Link>
-            {sources.map((column) => {
-              const found = entry.in.find(
-                ({ source }) => source.group === column.group,
-              );
-              if (!found)
-                return (
-                  <span
-                    key={column.group}
-                    aria-hidden="true"
-                    className={COLUMN}
-                  >
-                    {"\u00a0"}
-                  </span>
-                );
-              const { source, count } = found;
-              const name = `${getPlatformName(source.group)} ${source.os.version}`;
-              return (
-                <Link
-                  key={column.group}
-                  href={href(source, entry.name)}
-                  aria-label={
-                    count === undefined
-                      ? `Open in ${name}`
-                      : `${count} ${count === 1 ? "binary" : "binaries"} in ${name}`
-                  }
-                  title={
-                    count === undefined
-                      ? `In ${name}`
-                      : `${count} ${count === 1 ? "binary" : "binaries"} in ${name}`
-                  }
-                  className={`${COLUMN} text-sm text-muted-foreground tabular-nums hover:text-foreground hover:underline`}
-                >
-                  {counted && count !== undefined ? (
-                    count
-                  ) : (
-                    <Check className="ml-auto inline h-3.5 w-3.5" />
-                  )}
-                </Link>
-              );
-            })}
           </li>
         ))}
       </ul>
-      {entries.length > shown.length && (
+      {rest > 0 && (
         <button
           type="button"
-          onClick={() => setAll(true)}
+          onClick={() => setLimit((n) => n + PAGE)}
           className="mt-3 text-sm text-muted-foreground hover:text-foreground hover:underline"
         >
-          Show all {entries.length}
+          Show {Math.min(PAGE, rest)} more{" "}
+          <span className="tabular-nums">({rest} left)</span>
         </button>
       )}
     </section>

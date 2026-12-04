@@ -1,7 +1,5 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
 
 import { BetaBadge } from "@/components/beta-badge";
 import {
@@ -18,8 +16,6 @@ import {
 } from "@/components/time-machine/data";
 import { LineChart } from "@/components/time-machine/line-chart";
 import { Skeleton } from "@/components/ui/skeleton";
-import { basePath } from "@/lib/env";
-import { navigate } from "@/lib/navigate";
 import { versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -31,85 +27,21 @@ export interface DirectoryLine {
   sources: { group: string; list: OS[] }[];
 }
 
-const STORAGE_KEY = "entdb:directory-line";
-/** The URL's record of the chosen line: ?platform=mac. */
-const PARAM = "platform";
-
 /** In the panel: this many largest topics (a cloud). */
 const TOPICS = 24;
 
-function isTyping(target: EventTarget | null) {
-  const el = target as HTMLElement | null;
-  return Boolean(
-    el &&
-      (el.isContentEditable ||
-        ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)),
-  );
-}
-
 export function DirectoryTabs({
   lines,
+  lineId,
   toolbar,
 }: {
   lines: DirectoryLine[];
-  /** Above the timeline (and panel), as wide as they are together, given
-   *  the platform tabs to hold. */
-  toolbar?: (tabs: React.ReactNode) => React.ReactNode;
+  /** The line shown (platform-tabs.tsx: the URL's, or the last chosen). */
+  lineId: string;
+  /** Above the timeline (and panel), as wide as they are together. */
+  toolbar?: React.ReactNode;
 }) {
-  const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-  const [chosen, setChosen] = useState<string | null>(null);
-  // Once mounted (the page is static): the URL's choice (a shared link
-  // shows what was shared), else the last one made here.
-  const fromUrl = params.get(PARAM);
-  useEffect(() => {
-    if (fromUrl && lines.some((l) => l.id === fromUrl)) {
-      setChosen(fromUrl);
-      return;
-    }
-    try {
-      setChosen(localStorage.getItem(STORAGE_KEY));
-    } catch {}
-  }, [fromUrl, lines]);
-  const choose = (id: string) => {
-    setChosen(id);
-    try {
-      localStorage.setItem(STORAGE_KEY, id);
-    } catch {}
-    // Mirrored into the URL (?platform=mac; nothing for the first, the
-    // default), replacing: switching isn't worth a history entry each.
-    const next = new URLSearchParams(window.location.search);
-    if (id === lines[0]?.id) next.delete(PARAM);
-    else next.set(PARAM, id);
-    const query = next.toString();
-    if (query === params.toString()) return;
-    // usePathname() may include the basePath, which the router re-applies.
-    const path =
-      basePath && pathname.startsWith(basePath)
-        ? pathname.slice(basePath.length)
-        : pathname;
-    navigate(router, query ? `${path}?${query}` : path, {
-      replace: true,
-      scroll: false,
-    });
-  };
-  const line = lines.find((l) => l.id === chosen) ?? lines[0];
-
-  // 1, 2 … pick a tab, as in the Time Machine.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: choose is stable enough (state setters)
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTyping(event.target)) return;
-      const next = lines[Number(event.key) - 1];
-      if (!next) return;
-      event.preventDefault();
-      choose(next.id);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lines]);
+  const line = lines.find((l) => l.id === lineId) ?? lines[0];
 
   // Every group's figures (a line can span two: macOS, OS X).
   const figures = useFigures(
@@ -125,45 +57,6 @@ export function DirectoryTabs({
     .flatMap((s) => [...s.list].reverse().map((os) => ({ group: s.group, os })))
     .sort((a, b) => byVersionDesc(b.os, a.os));
 
-  // The tabs: in the header (sticky: the timeline is taller than the
-  // window), centred with the filter; compact,
-  // like the header's other toggles, each line's build count its tooltip.
-  // The tabs, handed to the toolbar (with the other ways of seeing the
-  // list) rather than taking a row of their own.
-  const tabs = (
-    <div
-      role="tablist"
-      aria-label="Platform"
-      className="inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]"
-    >
-      {lines.map((l, n) => {
-        const active = l === line;
-        const count = l.sources.reduce((sum, s) => sum + s.list.length, 0);
-        return (
-          <button
-            key={l.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-controls={`timeline-${l.id}`}
-            aria-keyshortcuts={String(n + 1)}
-            title={`${count} builds (${n + 1})`}
-            onClick={() => choose(l.id)}
-            className={cn(
-              // Equal widths: the group never resizes (AGENTS.md).
-              "flex w-[4.5rem] items-center justify-center rounded-md text-sm transition-colors",
-              active
-                ? "bg-background font-medium text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {l.title}
-          </button>
-        );
-      })}
-    </div>
-  );
-
   // Then the timeline, and beside it the latest release (the panel takes
   // more of the width on very large screens).
   return (
@@ -175,7 +68,7 @@ export function DirectoryTabs({
           (release-timeline.tsx): a build 6.5rem + 0.25rem gap, the axis
           6.5rem + 1.5rem gap; a size up from 2400px. */}
       <div className="grid grid-cols-1 items-start min-[1800px]:grid-cols-[minmax(0,1fr)_26rem] min-[1800px]:gap-x-10 min-[2400px]:grid-cols-[minmax(0,1fr)_40rem] min-[2400px]:gap-x-16">
-        {toolbar?.(tabs)}
+        {toolbar}
         <section
           id={`timeline-${line.id}`}
           role="tabpanel"
@@ -203,6 +96,10 @@ export function DirectoryTabs({
             group={head.group}
             os={latest}
             figures={figures[buildKey(head.group, latest)]}
+            // A topic searches for itself, on this platform.
+            searchHref={(topic) =>
+              `/search?q=${encodeURIComponent(topic)}${line.id === "iOS" ? "" : `&platform=${line.id}`}`
+            }
           >
             <Growth all={all} figures={figures} />
           </BuildPanel>
@@ -226,11 +123,13 @@ function BuildPanel({
   group,
   os,
   figures,
+  searchHref,
   children,
 }: {
   group: string;
   os: OS;
   figures?: Figures;
+  searchHref: (topic: string) => string;
   children?: React.ReactNode;
 }) {
   const codename = os.name.endsWith(os.version)
@@ -303,7 +202,8 @@ function BuildPanel({
           <section>
             <SectionTitle>Largest topics</SectionTitle>
             {/* A cloud: each topic sized by its keys (the largest lead,
-                in order), each opening the keys filtered by it. */}
+                in order), each searching for it (/search: keys and paths
+                in this same build). */}
             <ul className="flex max-w-[40rem] flex-wrap items-baseline gap-x-3 gap-y-1 leading-tight">
               {stats.topics.slice(0, TOPICS).map(([topic, count]) => {
                 // Area-like: size by the square root of the share.
@@ -311,8 +211,8 @@ function BuildPanel({
                 return (
                   <li key={topic}>
                     <Link
-                      href={keysHref(group, os, topic)}
-                      title={`${count} keys`}
+                      href={searchHref(topic)}
+                      title={`${count} keys: search for “${topic}”`}
                       className={cn(
                         "font-mono transition-colors hover:text-primary hover:underline",
                         t > 0.6

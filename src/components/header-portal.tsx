@@ -1,17 +1,24 @@
 "use client";
 
+import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { useEffect, useState, type ReactNode } from "react";
 
 export const HEADER_PORTAL_ID = "header-controls-portal";
 export const HEADER_PORTAL_LEFT_ID = "header-controls-portal-left";
+/** Home and /search only: by the header's icons. */
+export const HEADER_PORTAL_END_ID = "header-controls-portal-end";
 
 interface HeaderPortalProps {
   children: ReactNode;
-  position?: "left" | "right";
+  /** left: by the logo; right (the default): the filter's place; end: by
+   *  the icons. */
+  position?: "left" | "right" | "end";
 }
 
-export function HeaderPortal({ children, position = "right" }: HeaderPortalProps) {
+export function HeaderPortal({
+  children,
+  position = "right",
+}: HeaderPortalProps) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -20,7 +27,12 @@ export function HeaderPortal({ children, position = "right" }: HeaderPortalProps
 
   if (!mounted) return null;
 
-  const targetId = position === "left" ? HEADER_PORTAL_LEFT_ID : HEADER_PORTAL_ID;
+  const targetId =
+    position === "left"
+      ? HEADER_PORTAL_LEFT_ID
+      : position === "end"
+        ? HEADER_PORTAL_END_ID
+        : HEADER_PORTAL_ID;
   const target = document.getElementById(targetId);
   if (!target) return null;
 

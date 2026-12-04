@@ -89,19 +89,47 @@ export function ViewToolbar({
   lead,
 }: {
   view: HomeView;
-  /** After the view switch: the timeline's platform tabs. */
+  /**
+   * After the view switch, in place of the grid's All builds: the
+   * timeline's platform tabs.
+   */
+  lead?: React.ReactNode;
+}) {
+  return (
+    // Below 2xl (from 2xl it's all in the header, navtop.tsx): the view
+    // switch and the view's own control from the left, as they are in the
+    // header; the Time Machine at the right, under the header's icons. On a
+    // phone the switch is icons (named on hover) and the Time Machine loses
+    // its arrow; it wraps rather than overflow. Set apart from the list
+    // below (more on tall screens).
+    <div className="mb-10 flex flex-wrap items-center gap-2 2xl:hidden [@media(min-height:900px)]:mb-14">
+      <ViewControls view={view} lead={lead} />
+
+      <div className="ml-auto">
+        <TimeMachineLink />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The view switch, then what only this view has (the timeline's platform
+ * tabs; the grid's All builds) in a slot of one width in every view, so the
+ * switch stays put and nothing after it moves (AGENTS.md). In the toolbar
+ * below lg; in the home header from lg (oslist.tsx).
+ */
+export function ViewControls({
+  view,
+  lead,
+}: {
+  view: HomeView;
+  /** In place of the grid's All builds: the platform tabs. */
   lead?: React.ReactNode;
 }) {
   const href = useViewHref();
   const grid = view !== "timeline";
   return (
-    // One centred group, under the header's centred filter: the view
-    // switch, the view's own control, the Time Machine. On a phone the switch
-    // is icons (named on hover) and the Time Machine loses its arrow; it
-    // wraps (centred) rather than overflow. Set apart from the list below
-    // (more on tall screens; the list is nearly always taller than the
-    // screen, so centring it vertically wouldn't apply).
-    <div className="col-span-full mb-10 flex flex-wrap items-center justify-center gap-2 [@media(min-height:900px)]:mb-14">
+    <>
       <nav
         aria-label="View"
         className="inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]"
@@ -135,12 +163,9 @@ export function ViewToolbar({
         })}
       </nav>
 
-      {/* After the view switch: what only this view has, in a slot of one
-          width in every view (the tabs' width), so the centred group never
-          recentres and the switch stays put (AGENTS.md). */}
       <div className="flex w-[9.5rem] shrink-0 justify-center">
         {lead}
-        {grid && (
+        {!lead && grid && (
           // The grid's one option: every build, or only the major releases.
           <Link
             href={href(view === "all" ? "grid" : "all")}
@@ -159,16 +184,21 @@ export function ViewToolbar({
           </Link>
         )}
       </div>
+    </>
+  );
+}
 
-      <Link
-        href="/time-machine"
-        className="depth-banner group relative inline-flex h-9 shrink-0 items-center gap-2 overflow-hidden rounded-lg border px-3 text-sm font-medium transition-colors hover:border-primary/50"
-      >
-        <span className="depth-stars" aria-hidden="true" />
-        <History className="relative h-4 w-4 text-primary" />
-        <span className="relative">Time Machine</span>
-        <ArrowRight className="relative hidden h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:block" />
-      </Link>
-    </div>
+/** The way into the Time Machine: in the toolbar, or (from lg) the header. */
+export function TimeMachineLink() {
+  return (
+    <Link
+      href="/time-machine"
+      className="depth-banner group relative inline-flex h-9 shrink-0 items-center gap-2 overflow-hidden rounded-lg border px-3 text-sm font-medium transition-colors hover:border-primary/50"
+    >
+      <span className="depth-stars" aria-hidden="true" />
+      <History className="relative h-4 w-4 text-primary" />
+      <span className="relative">Time Machine</span>
+      <ArrowRight className="relative hidden h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:block" />
+    </Link>
   );
 }
