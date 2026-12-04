@@ -93,7 +93,9 @@ function HomeControls() {
   ];
 
   return (
-    <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30">
+    // Very wide screens: the home page is a timeline with every build
+    // either way (directory-tabs.tsx), so there's nothing to toggle.
+    <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30 min-[1800px]:hidden">
       {options.map(({ href, label, active }) => (
         <Link
           key={href}
@@ -145,7 +147,9 @@ export function NavTop() {
 
   return (
     <header className="sticky top-0 z-50 shrink-0 border-b border-border bg-background">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 md:px-6 py-3">
+      {/* Large screens: three columns, the filter centred between the page
+          controls (left) and the icons (right). */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 md:px-6 py-3 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">
         {/* Left group: logo + breadcrumb + left portal */}
         <div className="flex items-center gap-4 min-w-0 flex-wrap">
           <h1 className="text-xl font-bold shrink-0">
@@ -172,15 +176,15 @@ export function NavTop() {
         {/* With a filter it needs room to be usable, so it takes its own
             row rather than shrinking to a few letters. */}
         <div
-          className={`flex flex-1 items-center gap-2 ${showHeaderControls ? "min-w-[18rem]" : ""}`}
+          className={`flex flex-1 items-center gap-2 2xl:contents ${showHeaderControls ? "min-w-[18rem]" : ""}`}
         >
           {showHeaderControls && (
             <div
               id={HEADER_PORTAL_ID}
-              className="flex min-w-0 max-w-xl flex-1 items-center gap-2"
+              className="flex min-w-0 max-w-xl flex-1 items-center gap-2 2xl:col-start-2 2xl:max-w-none 2xl:justify-center"
             />
           )}
-          <div className="ml-auto flex items-center">
+          <div className="ml-auto flex items-center 2xl:col-start-3 2xl:justify-self-end">
             <Link
               href="/time-machine"
               aria-label="Time Machine"
