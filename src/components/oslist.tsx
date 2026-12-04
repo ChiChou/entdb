@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, History, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -11,10 +11,12 @@ import { dataURL } from "@/lib/env";
 import type { Group, OS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BetaBadge } from "./beta-badge";
+import { DirectoryTabs } from "./directory-tabs";
 import { HeaderPortal } from "./header-portal";
+import { HomeSkeleton } from "./home-skeleton";
+import { LatestReleases } from "./latest-releases";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { Skeleton } from "./ui/skeleton";
 
 function responseOK(r: Response) {
   if (!r.ok) {
@@ -60,12 +62,17 @@ function hasCodename(os: OS) {
   return !os.name.endsWith(os.version);
 }
 
-/** Loading placeholders: iOS first (no codename line), then macOS, OS X. */
-const SKELETON_SECTIONS = [
-  { cards: 12, codenames: false },
-  { cards: 8, codenames: true },
-  { cards: 4, codenames: true },
-];
+/**
+ * The directory grid: two columns on phones up to four, never more: a row
+ * is read left to right, newest first, and a long one isn't read at all.
+ * Past that the page stops widening (below), so cards stay about as wide as
+ * on a mid-size screen.
+ */
+const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4";
+
+/** Section spacing: well clear of the grid above, close to its own. */
+const SECTION = "mt-10 first:mt-0";
+const SECTION_TITLE = "mb-3 flex items-baseline gap-2 text-xl font-semibold";
 
 function groupByMajor(list: OS[]): MajorGroup[] {
   const bucket = new Map<string, OS[]>();
@@ -206,9 +213,53 @@ export default function OSList() {
 
   const isFiltering = debouncedKeyword.length > 0 || selectedPlatform !== null;
 
+  // Very wide screens: one timeline per line of releases. OS X and macOS
+  // are one line (a new name, not a new platform): macOS, then OS X.
+  const lines = useMemo(() => {
+    const byName = new Map(filteredGroups.map((g) => [g.name, g]));
+    const result: {
+      id: string;
+      title: string;
+      sources: { group: string; list: OS[] }[];
+    }[] = [];
+    const ios = byName.get("iOS");
+    if (ios)
+      result.push({
+        id: "iOS",
+        title: "iOS",
+        sources: [{ group: "iOS", list: ios.list }],
+      });
+    const mac = ["mac", "osx"]
+      .map((name) => byName.get(name))
+      .filter((g): g is Group => Boolean(g))
+      .map((g) => ({ group: g.name, list: g.list }));
+    if (mac.length)
+      result.push({
+        id: "mac",
+        // macOS: the successor's name for the whole line.
+        title: getPlatformName(mac[0].group),
+        sources: mac,
+      });
+    // Any other platform, on its own line.
+    for (const g of filteredGroups)
+      if (!["iOS", "mac", "osx"].includes(g.name))
+        result.push({
+          id: g.name,
+          title: getPlatformName(g.name),
+          sources: [{ group: g.name, list: g.list }],
+        });
+    return result;
+  }, [filteredGroups]);
+
   return (
     // Arrow keys move between the build cards by position (a grid).
-    <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
+    <div
+      // Centred, at most four cards across (GRID): wider screens get
+      // margins, not longer rows. Very wide screens: a timeline, as wide as
+      // the screen (and its header and footer).
+      className="mx-auto max-w-[80rem] min-[1800px]:max-w-none"
+      onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}
+    >
       {/* The filter is usable before the list loads (no header shift). */}
       <HeaderPortal>
         <div className="relative min-w-0 flex-1 sm:max-w-80">
@@ -242,32 +293,12 @@ export default function OSList() {
       </HeaderPortal>
 
       {loading && (
-        <div aria-busy="true" aria-label="Loading builds">
-          {SKELETON_SECTIONS.map(({ cards, codenames }, section) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder sections
-            <section key={section} className="mb-6">
-              {/* Matches the centered text-2xl heading. */}
-              <Skeleton className="mx-auto mb-4 h-8 w-24" />
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                {Array.from({ length: cards }, (_, i) => (
-                  <div
-                    // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder cards
-                    key={i}
-                    className="rounded-lg border border-border/50 p-3"
-                  >
-                    {/* Only cards with a codename ("macOS Tahoe") have the
-                        small label line; iOS cards are just version + build. */}
-                    {codenames && <Skeleton className="mb-1 h-4 w-24" />}
-                    <div className="flex items-center justify-between gap-2">
-                      <Skeleton className="h-6 w-14" />
-                      <Skeleton className="h-4 w-16" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
+        // Shaped like whichever layout the page becomes.
+        <HomeSkeleton
+          grid={GRID}
+          section={SECTION}
+          sectionTitle={SECTION_TITLE}
+        />
       )}
 
       {!loading && groups.length === 0 && (
@@ -280,7 +311,8 @@ export default function OSList() {
         <>
           {/* Platform buttons - in header on desktop, inline on mobile */}
           <HeaderPortal position="left">
-            <div className="flex items-center gap-1">
+            {/* Very wide screens: the directory's tabs choose instead. */}
+            <div className="flex items-center gap-1 min-[1800px]:hidden">
               {groups.map((group) => (
                 <button
                   type="button"
@@ -323,119 +355,127 @@ export default function OSList() {
               {filteredCount} of {totalCount} builds
             </div>
           ) : (
-            // The way into the Time Machine (a full-screen journey through
-            // every release), in its starfield.
-            <Link
-              href="/time-machine"
-              className="depth-banner group relative mb-6 flex items-center gap-4 overflow-hidden rounded-xl border px-5 py-4 transition-colors hover:border-primary/50"
-            >
-              <span className="depth-stars" aria-hidden="true" />
-              <History className="relative h-6 w-6 shrink-0 text-primary" />
-              <span className="relative flex-1">
-                <span className="block font-semibold">Time Machine</span>
-                <span className="block text-sm text-muted-foreground">
-                  Travel through every release in 3D: what each one added
-                  and removed, and how the platforms grew.
-                </span>
-              </span>
-              <ArrowRight className="relative h-5 w-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
-            </Link>
+            // Each platform's latest release (where most visits go) and
+            // the Time Machine.
+            // (Very wide screens: under the directory's tabs instead.)
+            <div className="min-[1800px]:hidden">
+              <LatestReleases groups={groups} />
+            </div>
           )}
 
-          {filteredGroups.map((group) => {
-            const majorGroups = groupByMajor(group.list);
+          {/* Very wide screens: one timeline at a time, under tabs (with
+              its latest release); iOS, and the Mac (OS X running on into
+              macOS). */}
+          <div className="hidden min-[1800px]:block">
+            <DirectoryTabs lines={lines} />
+          </div>
 
-            return (
-              <section key={group.name} id={group.name} className="mb-6">
-                <h2 className="text-2xl font-semibold text-center mb-4">
-                  {getPlatformName(group.name)}
-                </h2>
+          {/* Smaller screens: a grid per platform. */}
+          <div className="min-[1800px]:hidden">
+            {filteredGroups.map((group) => {
+              const majorGroups = groupByMajor(group.list);
 
-                {!showAll ? (
-                  <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {group.list
-                      .filter((os) => highlights.has(os.build))
-                      .map((os) => (
-                        <li
-                          key={`${group.name}-${os.version}-${os.build}`}
-                          className="list-none"
-                        >
-                          <Link
-                            data-nav-item
-                            href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
-                            className={cn(
-                              "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
-                              os.beta
-                                ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
-                                : "border-border hover:border-foreground/20",
-                            )}
+              return (
+                <section
+                  key={group.name}
+                  id={group.name}
+                  className={cn(SECTION, "scroll-mt-20")}
+                >
+                  <h2 className={SECTION_TITLE}>
+                    {getPlatformName(group.name)}
+                    <span className="text-sm font-normal text-muted-foreground tabular-nums">
+                      {showAll
+                        ? `${group.list.length} builds`
+                        : `${group.list.filter((os) => highlights.has(os.build)).length} releases`}
+                    </span>
+                  </h2>
+
+                  {!showAll ? (
+                    <ul className={GRID}>
+                      {group.list
+                        .filter((os) => highlights.has(os.build))
+                        .map((os) => (
+                          <li
+                            key={`${group.name}-${os.version}-${os.build}`}
+                            className="list-none"
                           >
-                            {hasCodename(os) && (
-                              <div className="text-xs text-muted-foreground mb-1 truncate">
-                                {os.name}
-                              </div>
-                            )}
-                            <div className="flex justify-between items-center gap-2">
-                              <span className="font-medium flex items-center gap-1.5">
-                                {os.version}
-                                {os.beta && <BetaBadge />}
-                              </span>
-                              <span className="text-xs text-muted-foreground font-mono">
-                                {os.build}
-                              </span>
-                            </div>
-                          </Link>
-                        </li>
-                      ))}
-                  </ul>
-                ) : (
-                  <div className="space-y-4">
-                    {majorGroups.map((majorGroup) => (
-                      <div key={majorGroup.major}>
-                        <h3 className="text-xs font-medium text-muted-foreground mb-2">
-                          {getPlatformName(group.name)} {majorGroup.major}
-                        </h3>
-                        <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                          {majorGroup.versions.map((os) => (
-                            <li
-                              key={`${group.name}-${os.version}-${os.build}`}
-                              className="list-none"
+                            <Link
+                              data-nav-item
+                              href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
+                              className={cn(
+                                "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
+                                os.beta
+                                  ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
+                                  : "border-border hover:border-foreground/20",
+                              )}
                             >
-                              <Link
-                                data-nav-item
-                                href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
-                                className={cn(
-                                  "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
-                                  os.beta
-                                    ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
-                                    : "border-border hover:border-foreground/20",
-                                )}
-                              >
-                                {hasCodename(os) && (
-                                  <div className="text-xs text-muted-foreground mb-1 truncate">
-                                    {os.name}
-                                  </div>
-                                )}
-                                <div className="flex justify-between items-center gap-2">
-                                  <span className="font-medium flex items-center gap-1.5">
-                                    {os.version}
-                                    {os.beta && <BetaBadge />}
-                                  </span>
-                                  <span className="text-xs text-muted-foreground font-mono">
-                                    {os.build}
-                                  </span>
+                              {hasCodename(os) && (
+                                <div className="text-xs text-muted-foreground mb-1 truncate">
+                                  {os.name}
                                 </div>
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            );
-          })}
+                              )}
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium flex items-center gap-1.5">
+                                  {os.version}
+                                  {os.beta && <BetaBadge />}
+                                </span>
+                                <span className="text-xs text-muted-foreground font-mono">
+                                  {os.build}
+                                </span>
+                              </div>
+                            </Link>
+                          </li>
+                        ))}
+                    </ul>
+                  ) : (
+                    <div className="space-y-4">
+                      {majorGroups.map((majorGroup) => (
+                        <div key={majorGroup.major}>
+                          <h3 className="text-xs font-medium text-muted-foreground mb-2">
+                            {getPlatformName(group.name)} {majorGroup.major}
+                          </h3>
+                          <ul className={GRID}>
+                            {majorGroup.versions.map((os) => (
+                              <li
+                                key={`${group.name}-${os.version}-${os.build}`}
+                                className="list-none"
+                              >
+                                <Link
+                                  data-nav-item
+                                  href={`/os/keys?os=${group.name}/${os.version}_${os.build}`}
+                                  className={cn(
+                                    "block p-3 border rounded-lg transition-colors hover:bg-accent/50",
+                                    os.beta
+                                      ? "border-amber-400/50 hover:border-amber-500/70 dark:border-amber-500/40"
+                                      : "border-border hover:border-foreground/20",
+                                  )}
+                                >
+                                  {hasCodename(os) && (
+                                    <div className="text-xs text-muted-foreground mb-1 truncate">
+                                      {os.name}
+                                    </div>
+                                  )}
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-medium flex items-center gap-1.5">
+                                      {os.version}
+                                      {os.beta && <BetaBadge />}
+                                    </span>
+                                    <span className="text-xs text-muted-foreground font-mono">
+                                      {os.build}
+                                    </span>
+                                  </div>
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         </>
       )}
     </div>
