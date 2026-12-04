@@ -153,9 +153,11 @@ export function LatestCard({
         </Link>
         {os.beta && <BetaBadge />}
       </h2>
-      <div className="mt-0.5 truncate text-sm text-muted-foreground">
-        {codename && <span className="text-foreground/80">{codename} · </span>}
-        <span className="font-mono text-xs">{os.build}</span>
+      <div className="mt-0.5 flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+        {codename && (
+          <span className="truncate text-foreground/80">{codename}</span>
+        )}
+        <span className="shrink-0 font-mono text-xs">{os.build}</span>
       </div>
 
       <dl className="mt-4 hidden grid-cols-3 gap-2 text-sm sm:grid">

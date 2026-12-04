@@ -272,9 +272,8 @@ function BuildPanel({
 
         {/* One line: the build is right beside, outlined in the timeline;
             this only names it (for one hovered far down the line). */}
-        <header className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <span>Latest release</span>
-          <span aria-hidden="true">·</span>
           <h2 className="flex items-center gap-1.5 text-base font-semibold text-foreground tabular-nums">
             {os.version}
             {os.beta && <BetaBadge />}

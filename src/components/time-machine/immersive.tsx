@@ -744,10 +744,15 @@ function PlatformSwitch({
               <span className="block text-sm font-semibold">
                 {getPlatformName(g)}
               </span>
-              <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
-                {newest && loaded
-                  ? `${newest.version} · ${count} releases`
-                  : " "}
+              <span className="hidden gap-2 text-xs text-muted-foreground tabular-nums sm:flex">
+                {newest && loaded ? (
+                  <>
+                    <span>{newest.version}</span>
+                    <span>{count} releases</span>
+                  </>
+                ) : (
+                  " "
+                )}
               </span>
             </span>
             <kbd className="hidden rounded border border-border/60 px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">

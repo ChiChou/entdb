@@ -161,7 +161,7 @@ export function ValuePreview({
           >
             <p className="mb-1.5 px-0.5 font-sans text-muted-foreground">
               {count} {noun}
-              {onPick && " · click one to filter by it"}
+              {onPick && ". Click one to filter by it."}
             </p>
             {all}
           </PopoverContent>
