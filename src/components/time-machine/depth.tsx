@@ -306,6 +306,7 @@ export function DepthStack({
   onExit,
   center,
   zoom = 1,
+  rise,
 }: {
   count: number;
   index: number;
@@ -333,6 +334,9 @@ export function DepthStack({
   center?: { x?: string; y?: string };
   /** Scale of the whole stack, e.g. so a wide front item fits. */
   zoom?: number;
+  /** How far each item climbs above the one in front, in px (unscaled);
+   *  e.g. more to fill a tall screen. Default 64 (globals.css). */
+  rise?: number;
 }) {
   const { world, scene, onKeyDown, visible, near } = useDepthCamera({
     index,
@@ -400,6 +404,7 @@ export function DepthStack({
           left: center?.x ?? "50%",
           top: center?.y ?? "58%",
           scale: zoom === 1 ? undefined : String(zoom),
+          ["--rise" as string]: rise ? `${rise}px` : undefined,
         }}
       >
         {visible.map((i) => (

@@ -2,7 +2,8 @@
 
 /**
  * Trends: the selected release in context, sized to fit the window
- * without scrolling; the panel takes its height from this content.
+ * without scrolling; the panel takes its height from this content, and in a
+ * tall window the charts grow so the panel still reaches down it.
  *
  * - Its figures: keys, files (binaries with entitlements), change.
  * - Keys and files over every release: two single-series charts (different
@@ -22,7 +23,11 @@ import { LineChart } from "./line-chart";
 
 const TOPIC_ROW_H = 26;
 const MAX_TOPICS = 12;
+/** Chart height: this, growing with tall windows up to CHART_MAX_H. */
 const CHART_H = 120;
+const CHART_MAX_H = 240;
+/** The window height at which the charts start to grow. */
+const CHART_GROW_FROM = 860;
 /** Below the topic list: the panel body's padding and the window margin. */
 const PANEL_BOTTOM = 16 + 24;
 const PHONE_TOGGLES_H = 76;
@@ -43,6 +48,28 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
   // the window has room for below the charts.
   const list = useRef<HTMLOListElement>(null);
   const [rows, setRows] = useState(8);
+  // Tall windows: the charts take the height the topic list can't use (it
+  // stops at MAX_TOPICS), so the panel reaches down the window.
+  const [chartH, setChartH] = useState(CHART_H);
+  useEffect(() => {
+    const measure = () =>
+      setChartH(
+        Math.round(
+          Math.min(
+            CHART_MAX_H,
+            Math.max(
+              CHART_H,
+              CHART_H + (window.innerHeight - CHART_GROW_FROM) / 2,
+            ),
+          ),
+        ),
+      );
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  // Re-measured once the charts settle on their height, which moves the list.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: chartH moves the list
   useEffect(() => {
     const el = list.current;
     if (!el) return;
@@ -54,13 +81,13 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
         (window.innerWidth < 640 ? PHONE_TOGGLES_H : 0) -
         el.getBoundingClientRect().top;
       setRows(
-        Math.max(3, Math.min(MAX_TOPICS, Math.floor(room / TOPIC_ROW_H))),
+        Math.max(1, Math.min(MAX_TOPICS, Math.floor(room / TOPIC_ROW_H))),
       );
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, []);
+  }, [chartH]);
 
   const topics = useMemo(() => {
     const before = new Map(previous?.topics ?? []);
@@ -99,7 +126,7 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
         ticks={ticks}
         index={index}
         onIndex={onIndex}
-        height={CHART_H}
+        height={chartH}
       />
       <LineChart
         title="Files, every release"
@@ -108,7 +135,7 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
         ticks={ticks}
         index={index}
         onIndex={onIndex}
-        height={CHART_H}
+        height={chartH}
       />
 
       <section>

@@ -3,7 +3,8 @@
 /**
  * One series over the releases: a 2px line with a 10% area wash, hairline
  * gridlines, a crosshair that snaps to the nearest release with a tooltip,
- * and a marker on the current release. Clicking picks a release. Single
+ * and a marker on the current release. Clicking picks a release, dragging
+ * scrubs through them (sideways only on touch: the panel still scrolls). Single
  * series, so no legend: the title names it.
  */
 
@@ -76,6 +77,15 @@ export function LineChart({
     return Math.min(n - 1, Math.max(0, Math.round(ratio * (n - 1))));
   };
   const shown = hover ?? null;
+  // A press picks; moving while pressed keeps picking, release by release.
+  const dragging = useRef(false);
+  const picked = useRef<number | null>(null);
+  const pickAt = (clientX: number) => {
+    const i = pick(clientX);
+    if (i === null || i === picked.current) return;
+    picked.current = i;
+    onIndex(i);
+  };
 
   return (
     <figure className="min-w-0">
@@ -87,12 +97,27 @@ export function LineChart({
       </figcaption>
       <div
         ref={box}
-        className="relative"
-        onPointerMove={(event) => setHover(pick(event.clientX))}
-        onPointerLeave={() => setHover(null)}
-        onClick={(event) => {
-          const i = pick(event.clientX);
-          if (i !== null) onIndex(i);
+        className="relative cursor-pointer touch-pan-y select-none"
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          dragging.current = true;
+          picked.current = null;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          pickAt(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          setHover(pick(event.clientX));
+          if (dragging.current) pickAt(event.clientX);
+        }}
+        onPointerUp={() => {
+          dragging.current = false;
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          setHover(null);
+        }}
+        onPointerLeave={() => {
+          if (!dragging.current) setHover(null);
         }}
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft") onIndex(Math.max(0, index - 1));
