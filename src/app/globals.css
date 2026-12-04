@@ -174,7 +174,7 @@
  */
 .plist-code {
   margin: 0;
-  padding: 1rem 1rem 1rem 0;
+  padding: 1rem;
   border-radius: 0.5rem;
   border: 1px solid var(--border);
   background: var(--muted);
@@ -187,7 +187,15 @@
 .dark .plist-code {
   background: var(--card);
 }
+/* Without the highlighter's inline styles the numbers lose their column:
+   a fixed, right-aligned one (code stays aligned past line 9), apart from
+   the code, and left out of a copy. */
 .plist-code .linenumber {
+  display: inline-block;
+  min-width: 2ch;
+  margin-right: 1.25rem;
+  text-align: right;
+  user-select: none;
   color: var(--muted-foreground);
   opacity: 0.55;
 }
