@@ -205,7 +205,17 @@ export function LineChart({
         </svg>
         {shown !== null && (
           <div
-            className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border bg-popover px-2 py-1 text-xs shadow-sm whitespace-nowrap"
+            // Inside the chart: centred on the point, but against the
+            // edge near either end (sticking out, it made a scrolling
+            // container around the chart scroll sideways).
+            className={cn(
+              "pointer-events-none absolute top-0 z-10 rounded-md border bg-popover px-2 py-1 text-xs shadow-sm whitespace-nowrap",
+              x(shown) < width * 0.2
+                ? "translate-x-0"
+                : x(shown) > width * 0.8
+                  ? "-translate-x-full"
+                  : "-translate-x-1/2",
+            )}
             style={{ left: x(shown) }}
           >
             <div className="font-semibold tabular-nums">
