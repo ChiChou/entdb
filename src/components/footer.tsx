@@ -21,7 +21,7 @@ const LINKS = [
 ];
 const AUTHOR = {
   href: "https://infosec.exchange/@codecolorist",
-  label: "Mastodon",
+  label: "@codecolorist",
 };
 
 /**
@@ -40,7 +40,6 @@ export function Footer() {
         // the description and the links than between links.
         className="flex flex-wrap items-center justify-center gap-x-8 gap-y-1 px-4 py-5 text-sm text-muted-foreground md:px-6"
       >
-        <span>Entitlements across iOS and macOS releases</span>
         <span className="flex flex-wrap items-center justify-center gap-x-4">
           {[...LINKS, AUTHOR].map((link) => (
             <ExternalLink key={link.href} {...link} />
