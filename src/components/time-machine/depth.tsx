@@ -40,6 +40,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const EASE = 0.14; // per-frame approach to the target
+const SCRUB_EASE = 0.35; // tighter while scrubbing the timeline: it follows the finger
 const PX_PER_ITEM = 140; // vertical trackpad travel for one item
 const SETTLE_MS = 160; // quiet time before snapping to an item
 const PX_PER_TOUCH = 56; // finger travel for one side step
@@ -95,12 +96,14 @@ function useDepthCamera({
   // stops once it arrives, so an idle scene costs no frames (every frame
   // restyles every layer, which WebKit pays for dearly).
   const frame = useRef(0);
+  const scrubbing = useRef(false);
   const run = useCallback(() => {
     if (frame.current) return;
     const tick = () => {
       const delta = target.current - cam.current;
       const done = reduced.current || Math.abs(delta) < 0.0005;
-      cam.current = done ? target.current : cam.current + delta * EASE;
+      const ease = scrubbing.current ? SCRUB_EASE : EASE;
+      cam.current = done ? target.current : cam.current + delta * ease;
       world.current?.style.setProperty("--cam", cam.current.toFixed(4));
       const rounded = Math.round(cam.current);
       setNear((prev) => (prev === rounded ? prev : rounded));
@@ -281,7 +284,7 @@ function useDepthCamera({
   ) {
     visible.push(i);
   }
-  return { world, scene, onKeyDown, visible, near };
+  return { world, scene, onKeyDown, visible, near, scrubbing };
 }
 
 /**
@@ -338,7 +341,7 @@ export function DepthStack({
    *  e.g. more to fill a tall screen. Default 64 (globals.css). */
   rise?: number;
 }) {
-  const { world, scene, onKeyDown, visible, near } = useDepthCamera({
+  const { world, scene, onKeyDown, visible, near, scrubbing } = useDepthCamera({
     index,
     count,
     onIndex,
@@ -446,6 +449,9 @@ export function DepthStack({
         ticks={ticks}
         index={index}
         onIndex={onIndex}
+        onScrub={(active) => {
+          scrubbing.current = active;
+        }}
       />
     </div>
   );
@@ -454,17 +460,26 @@ export function DepthStack({
 /**
  * The left-edge timeline, oldest on top, like the stack it indexes: its mark
  * moves the way you scroll (up = older). Arrows step through the stack.
+ *
+ * It scrubs like iOS's A–Z index, with a finger or a mouse: a press
+ * anywhere on the column picks the tick under it, at once; dragging follows
+ * the pointer (beyond either end: the oldest or newest), every tick mapped
+ * evenly over the column, labelled or thinned out. While scrubbing the
+ * column lights up, a bubble beside the pointer names the tick, each change
+ * is a haptic tick where there are haptics, and the camera follows tighter.
  */
 function EdgeTimeline({
   count,
   ticks,
   index,
   onIndex,
+  onScrub,
 }: {
   count: number;
   ticks: DepthTick[];
   index: number;
   onIndex: (index: number) => void;
+  onScrub?: (active: boolean) => void;
 }) {
   const last = count - 1;
   // The tick the selected item falls under.
@@ -486,44 +501,32 @@ function EdgeTimeline({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // Touch: a finger moving along the list scrubs it, like a phone's A–Z
-  // index: the tick under the finger, mapped over every tick (labelled or
-  // thinned out), is selected. A tap still clicks its label.
+  // Scrubbing: the bubble's height on the column, while a pointer is down.
   const list = useRef<HTMLOListElement>(null);
-  const latest = useRef({ ticks, index, onIndex });
-  latest.current = { ticks, index, onIndex };
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    let scrubbing = false;
-    let startY = 0;
-    const onStart = (event: TouchEvent) => {
-      scrubbing = false;
-      startY = event.touches[0]?.clientY ?? 0;
-    };
-    const onMove = (event: TouchEvent) => {
-      const rect = list.current?.getBoundingClientRect();
-      const y = event.touches[0]?.clientY;
-      if (!rect || y === undefined) return;
-      if (!scrubbing && Math.abs(y - startY) < 6) return;
-      scrubbing = true;
-      event.preventDefault();
-      const { ticks, index, onIndex } = latest.current;
-      // Oldest on top.
-      const fraction = Math.min(
-        1,
-        Math.max(0, (y - rect.top) / Math.max(1, rect.height)),
-      );
-      const tick = ticks[Math.round(fraction * (ticks.length - 1))];
-      if (tick && tick.index !== index) onIndex(tick.index);
-    };
-    el.addEventListener("touchstart", onStart, { passive: true });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-    };
-  }, []);
+  const [scrub, setScrub] = useState<{ y: number; label: string } | null>(null);
+  const picked = useRef<number | null>(null);
+  const scrubTo = (clientY: number) => {
+    const rect = list.current?.getBoundingClientRect();
+    const outer = box.current?.getBoundingClientRect();
+    if (!rect || !outer || ticks.length === 0) return;
+    // Oldest on top; past either end, that end.
+    const y = Math.min(rect.bottom, Math.max(rect.top, clientY));
+    const fraction = (y - rect.top) / Math.max(1, rect.height);
+    const tick = ticks[Math.round(fraction * (ticks.length - 1))];
+    setScrub({ y: y - outer.top, label: tick.label });
+    if (tick.index === picked.current) return;
+    picked.current = tick.index;
+    if (tick.index !== index) {
+      onIndex(tick.index);
+      navigator.vibrate?.(4);
+    }
+  };
+  const endScrub = () => {
+    if (!scrub) return;
+    setScrub(null);
+    picked.current = null;
+    onScrub?.(false);
+  };
 
   const shown = useMemo(() => {
     if (ticks.length <= room) return ticks;
@@ -560,18 +563,47 @@ function EdgeTimeline({
       >
         <ChevronUp className="h-4 w-4" />
       </button>
-      <ol ref={list} className="flex flex-col text-center">
+      <ol
+        ref={list}
+        // The pointer, not the page, owns drags here (no scrolling, no
+        // text selection).
+        className={cn(
+          "flex cursor-pointer touch-none select-none flex-col rounded-full px-0.5 py-1 text-center transition-colors",
+          scrub ? "bg-foreground/10" : "hover:bg-foreground/5",
+        )}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // Not a live pointer (e.g. a synthetic event): scrub uncaptured.
+          }
+          picked.current = null;
+          onScrub?.(true);
+          scrubTo(event.clientY);
+        }}
+        onPointerMove={(event) => {
+          if (scrub) scrubTo(event.clientY);
+        }}
+        onPointerUp={endScrub}
+        onPointerCancel={endScrub}
+        onLostPointerCapture={endScrub}
+      >
         {shown.map((t) => (
           <li key={t.index}>
             <button
               type="button"
               tabIndex={-1}
-              onClick={() => onIndex(t.index)}
+              // Pointers pick on press (above); this is for assistive tech.
+              onClick={(event) => {
+                if (event.detail === 0) onIndex(t.index);
+              }}
               className={cn(
-                "w-full rounded px-1 text-[11px] leading-5 tabular-nums transition-colors",
+                "pointer-events-none w-full rounded px-1 text-[11px] leading-5 tabular-nums transition-colors",
                 t === current
                   ? "font-semibold text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
+                  : "text-muted-foreground",
               )}
             >
               {t.label}
@@ -579,6 +611,16 @@ function EdgeTimeline({
           </li>
         ))}
       </ol>
+      {scrub && (
+        // The bubble beside the pointer, naming the tick under it.
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-full ml-2 flex h-10 min-w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border/60 bg-background/90 px-3 text-lg font-semibold tabular-nums shadow-lg"
+          style={{ top: scrub.y }}
+        >
+          {scrub.label}
+        </div>
+      )}
       <button
         type="button"
         onClick={() => onIndex(Math.min(last, index + 1))}
