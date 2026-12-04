@@ -17,7 +17,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-import { type ViewProps, compact, keysHref, majorStarts } from "./data";
+import {
+  type ViewProps,
+  compact,
+  keysHref,
+  majorStarts,
+  previousOf,
+} from "./data";
 import { Delta } from "./delta";
 import { LineChart } from "./line-chart";
 
@@ -32,10 +38,14 @@ const CHART_GROW_FROM = 860;
 const PANEL_BOTTOM = 16 + 24;
 const PHONE_TOGGLES_H = 76;
 
-export function Trends({ group, data, index, onIndex }: ViewProps) {
+export function Trends({ data, index, onIndex }: ViewProps) {
   const { builds, stats } = data;
+  const group = data.groups[index];
   const current = stats[index];
-  const previous = index > 0 ? stats[index - 1] : null;
+  // Counted against the build before, in the same group (none across the
+  // OS X → macOS line: that change is unknown).
+  const before = previousOf(data, index);
+  const previous = before === null ? null : stats[before];
 
   const ticks = useMemo(() => {
     // Thin the major labels so they don't collide in a narrow panel.
@@ -105,7 +115,7 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
         <Figure label="Keys" value={compact(current.keys)} />
         <Figure label="Files" value={compact(current.binaries)} />
         <Figure
-          label={previous ? `Since ${builds[index - 1].version}` : "Change"}
+          label={before !== null ? `Since ${builds[before].version}` : "Change"}
           value={
             previous ? (
               <Delta
@@ -143,7 +153,7 @@ export function Trends({ group, data, index, onIndex }: ViewProps) {
           Largest topics
           {previous && (
             <span className="text-xs font-normal text-muted-foreground">
-              change since {builds[index - 1].version}
+              change since {before !== null && builds[before].version}
             </span>
           )}
         </h3>

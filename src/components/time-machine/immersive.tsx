@@ -43,10 +43,12 @@ import { cn } from "@/lib/utils";
 
 import { ChangeLists } from "./changes";
 import {
+  LINES,
   type TimeMachineData,
   changesHref,
   compact,
   keysHref,
+  previousOf,
   useTimeMachineData,
   versionGroup,
 } from "./data";
@@ -54,7 +56,6 @@ import { Delta } from "./delta";
 import { DepthStack } from "./depth";
 import { Trends } from "./trends";
 
-const GROUPS = ["iOS", "mac", "osx"];
 // Always dark, whatever the site's theme: it's a night sky. The class
 // scopes the dark tokens and dark: styles to this page alone.
 const SCENE_THEME = "dark [color-scheme:dark]";
@@ -127,15 +128,15 @@ export function TimeMachine() {
   }, []);
   const exit = useCallback(() => router.push("/"), [router]);
 
-  // 1 / 2 / 3 switch platform (not while typing anywhere).
+  // 1 / 2 switch platform (not while typing anywhere).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
         return;
-      const g = GROUPS[Number(event.key) - 1];
-      if (g) setGroup(g);
+      const g = LINES[Number(event.key) - 1];
+      if (g) setGroup(g.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -235,17 +236,18 @@ function Scene({
   panel: Panel | null;
   topBar: React.ReactNode;
 }) {
-  const { builds, stats } = data;
+  const { builds, groups } = data;
   const planes = useMemo<Plane[]>(() => {
     const planes: Plane[] = [];
     builds.forEach((os, i) => {
-      const version = versionGroup(group, os);
+      // By each build's own group (OS X: by minor), on a joined line too.
+      const version = versionGroup(groups[i], os);
       const last = planes.at(-1);
       if (last && last.major === version) last.end = i;
       else planes.push({ major: version, start: i, end: i });
     });
     return planes;
-  }, [builds, group]);
+  }, [builds, groups]);
   const plane = planes.findIndex((p) => index >= p.start && index <= p.end);
   const ticks = useMemo(
     () => planes.map((p, i) => ({ index: i, label: p.major })),
@@ -372,10 +374,8 @@ function Scene({
       valueText={`${platform} ${os.version} (${os.build})`}
       renderItem={(p, active) => (
         <VersionStack
-          group={group}
+          data={data}
           plane={planes[p]}
-          builds={builds}
-          stats={stats}
           window={fit.window}
           selected={active ? index : null}
           onSelect={onIndex}
@@ -410,12 +410,7 @@ function Scene({
                 <span className="font-mono text-xs">{shownOs.build}</span>
               </p>
               {panel === "changes" ? (
-                <ChangeLists
-                  group={group}
-                  builds={builds}
-                  stats={stats}
-                  index={shown}
-                />
+                <ChangeLists data={data} index={shown} />
               ) : (
                 <Trends
                   group={group}
@@ -507,18 +502,14 @@ function GlidingPanel({
  * where travel lands). No title or background: the cards are the layer.
  */
 function VersionStack({
-  group,
+  data,
   plane,
-  builds,
-  stats,
   window: visibleColumns,
   selected,
   onSelect,
 }: {
-  group: string;
+  data: TimeMachineData;
   plane: Plane;
-  builds: OS[];
-  stats: BuildStats[];
   /** Cards shown at once; the rest of the row slides into view. */
   window: number;
   /** The selected build, when this is the front layer. */
@@ -574,10 +565,14 @@ function VersionStack({
           <BuildCard
             key={i}
             index={i}
-            group={group}
-            os={builds[i]}
-            stats={stats[i]}
-            previous={i > 0 ? builds[i - 1] : undefined}
+            group={data.groups[i]}
+            os={data.builds[i]}
+            stats={data.stats[i]}
+            // Only within its group: across OS X → macOS the change is
+            // unknown (never diffed), so the card shows none.
+            previous={
+              previousOf(data, i) === null ? undefined : data.builds[i - 1]
+            }
             selected={i === selected}
             interactive={active}
             onSelect={() => onSelect(i)}
@@ -639,8 +634,6 @@ function BuildCard({
         </div>
         <div className="font-mono text-xs text-muted-foreground">
           {os.build}
-          {os.devices.length > 0 &&
-            ` · ${os.devices.length} device${os.devices.length === 1 ? "" : "s"}`}
         </div>
       </div>
       {/* The figures are the links: N keys opens the keys page, N files
@@ -706,7 +699,7 @@ function PlatformSwitch({
   const [lists, setLists] = useState<Record<string, OS[]>>({});
   useEffect(() => {
     let cancelled = false;
-    for (const g of GROUPS) {
+    for (const g of LINES.flatMap((l) => l.groups)) {
       createEngine(g)
         .then((engine) => engine.listOS())
         .then((list) => {
@@ -725,9 +718,14 @@ function PlatformSwitch({
       // Phones: names only, at the top right.
       className="absolute top-3 right-3 z-20 flex gap-1 rounded-2xl border border-border/60 bg-background/85 p-1 shadow-2xl sm:right-auto sm:left-1/2 sm:-translate-x-1/2"
     >
-      {GROUPS.map((g, n) => {
-        const list = lists[g];
-        const newest = list?.at(-1);
+      {LINES.map(({ id: g, groups }, n) => {
+        // A line's builds: its groups' together (the Mac: OS X, macOS).
+        const loaded = groups.every((name) => lists[name]);
+        const count = groups.reduce(
+          (sum, name) => sum + (lists[name]?.length ?? 0),
+          0,
+        );
+        const newest = lists[groups.at(-1) ?? ""]?.at(-1);
         const active = g === group;
         return (
           <button
@@ -747,7 +745,9 @@ function PlatformSwitch({
                 {getPlatformName(g)}
               </span>
               <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
-                {newest ? `${newest.version} · ${list.length} releases` : " "}
+                {newest && loaded
+                  ? `${newest.version} · ${count} releases`
+                  : " "}
               </span>
             </span>
             <kbd className="hidden rounded border border-border/60 px-1.5 font-mono text-[10px] text-muted-foreground sm:inline">

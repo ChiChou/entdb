@@ -5,42 +5,49 @@
  * removed keys, each linking to its find page.
  */
 
-import Link from "next/link";
-
-import type { BuildStats } from "@/lib/engine/types";
 import type { OS } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
-import { findHref } from "./data";
+import { type TimeMachineData, findHref, previousOf } from "./data";
 
 export function ChangeLists({
-  group,
-  builds,
-  stats,
+  data,
   index,
 }: {
-  group: string;
-  builds: OS[];
-  stats: BuildStats[];
+  data: TimeMachineData;
   index: number;
 }) {
+  const { builds, stats, groups } = data;
   const os = builds[index];
   const current = stats[index];
+  const before = previousOf(data, index);
+  if (before === null) {
+    // The first release of a group: nothing it was compared with. On the
+    // Mac line that is also where OS X became macOS (never diffed).
+    return (
+      <p className="text-sm text-muted-foreground">
+        {index === 0
+          ? "The first release here: nothing before it to compare with."
+          : `Changes since ${builds[index - 1].version} aren't recorded: OS X and macOS are kept apart in the data.`}
+      </p>
+    );
+  }
   return (
     <div className="grid gap-4">
       <KeyList
         // The panel's title names the release: the lists don't repeat it.
-        title={index === 0 ? "The first release here" : "Added"}
-        keys={index === 0 ? [] : current.added}
-        group={group}
+        title="Added"
+        keys={current.added}
+        group={groups[index]}
         os={os}
         tone="added"
       />
       <KeyList
         title="Removed"
-        keys={index === 0 ? [] : current.removed}
-        group={group}
-        os={index > 0 ? builds[index - 1] : os}
+        keys={current.removed}
+        group={groups[before]}
+        os={builds[before]}
         tone="removed"
       />
     </div>

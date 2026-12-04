@@ -5,22 +5,56 @@ import type { BuildStats } from "@/lib/engine/types";
 import { versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 
+/**
+ * The Time Machine's lines of releases, each its groups oldest first. The
+ * Mac is one line: OS X ran on into macOS (a new name, not a new platform).
+ * Only the Time Machine and the home timeline join them; the data, and
+ * every other page, keep the two groups apart.
+ */
+export const LINES: { id: string; groups: string[] }[] = [
+  { id: "iOS", groups: ["iOS"] },
+  { id: "mac", groups: ["osx", "mac"] },
+];
+
 export interface TimeMachineData {
+  /** Oldest first, index = ordinal along the line. */
   builds: OS[];
   stats: BuildStats[];
+  /** Each build's group (for its links: pages stay per group). */
+  groups: string[];
 }
 
-/** Builds (oldest first, index = ordinal) and their stats for a group. */
-export function useTimeMachineData(group: string) {
+/**
+ * The build before `i` that its stats were counted against: the one before,
+ * in the same group. Across groups (10.15.7 → 11.0.1) there is none: the
+ * groups were never diffed, so that change is unknown, not zero.
+ */
+export function previousOf(data: TimeMachineData, i: number): number | null {
+  return i > 0 && data.groups[i - 1] === data.groups[i] ? i - 1 : null;
+}
+
+/** A line's builds (oldest first) and their stats, its groups joined. */
+export function useTimeMachineData(line: string) {
   const [data, setData] = useState<TimeMachineData | null>(null);
   const [error, setError] = useState(false);
   useEffect(() => {
     let cancelled = false;
     setError(false);
-    createEngine(group)
-      .then((engine) => Promise.all([engine.listOS(), engine.getStats()]))
-      .then(([builds, stats]) => {
-        if (!cancelled) setData({ builds, stats });
+    const groups = LINES.find((l) => l.id === line)?.groups ?? [line];
+    Promise.all(
+      groups.map((group) =>
+        createEngine(group)
+          .then((engine) => Promise.all([engine.listOS(), engine.getStats()]))
+          .then(([builds, stats]) => ({ group, builds, stats })),
+      ),
+    )
+      .then((parts) => {
+        if (cancelled) return;
+        setData({
+          builds: parts.flatMap((p) => p.builds),
+          stats: parts.flatMap((p) => p.stats),
+          groups: parts.flatMap((p) => p.builds.map(() => p.group)),
+        });
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -28,7 +62,7 @@ export function useTimeMachineData(group: string) {
     return () => {
       cancelled = true;
     };
-  }, [group]);
+  }, [line]);
   return { data, error };
 }
 

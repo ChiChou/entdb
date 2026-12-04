@@ -12,6 +12,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 import type { OS } from "@/lib/types";
 
+import { cn } from "@/lib/utils";
+
 import { compact } from "./data";
 
 const PAD = { top: 12, right: 12, bottom: 22, left: 44 };
@@ -40,7 +42,8 @@ export function LineChart({
   /** Release indexes to label on the x axis (first of each major). */
   ticks: number[];
   index: number;
-  onIndex: (index: number) => void;
+  /** Picking a release (click, drag, ←/→). Omitted: display only. */
+  onIndex?: (index: number) => void;
   height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -84,7 +87,7 @@ export function LineChart({
     const i = pick(clientX);
     if (i === null || i === picked.current) return;
     picked.current = i;
-    onIndex(i);
+    onIndex?.(i);
   };
 
   return (
@@ -97,9 +100,12 @@ export function LineChart({
       </figcaption>
       <div
         ref={box}
-        className="relative cursor-pointer touch-pan-y select-none"
+        className={cn(
+          "relative touch-pan-y select-none",
+          onIndex && "cursor-pointer",
+        )}
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || !onIndex) return;
           dragging.current = true;
           picked.current = null;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -120,16 +126,16 @@ export function LineChart({
           if (!dragging.current) setHover(null);
         }}
         onKeyDown={(event) => {
+          if (!onIndex) return;
           if (event.key === "ArrowLeft") onIndex(Math.max(0, index - 1));
           else if (event.key === "ArrowRight")
             onIndex(Math.min(n - 1, index + 1));
           else return;
           event.preventDefault();
         }}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: ←/→ step through releases
-        tabIndex={0}
+        tabIndex={onIndex ? 0 : undefined}
         role="img"
-        aria-label={`${title}: ${compact(values[index] ?? 0)} in ${builds[index]?.version}. Arrow keys change release.`}
+        aria-label={`${title}: ${compact(values[index] ?? 0)} in ${builds[index]?.version}.${onIndex ? " Arrow keys change release." : ""}`}
       >
         <svg
           width={width}
