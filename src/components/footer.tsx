@@ -28,11 +28,12 @@ const AUTHOR = {
  * Site footer: one centred line, as the header's centre holds together:
  * what the site is, its repositories and its author, then when it was built
  * (its version), quieter. Not split to the edges (on a wide screen they'd be
- * thousands of pixels apart), no tinted band (it read as a status bar).
+ * thousands of pixels apart), no tinted band (it read as a status bar), no
+ * border (spacing ends the page; the header has none either).
  */
 export function Footer() {
   return (
-    <footer className="mt-auto border-t border-border">
+    <footer className="mt-auto pt-4">
       <nav
         aria-label="Project"
         // Spacing separates, no dot connectors (AGENTS.md): wider between

@@ -1,7 +1,7 @@
 "use client";
 
 import { goHome } from "@/lib/navigate";
-import { Folder, History, Key, Moon, Sun } from "lucide-react";
+import { Folder, Key, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -24,6 +24,7 @@ function ThemeToggle() {
 
   return (
     <button
+      type="button"
       onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
       className="p-2 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors shrink-0"
       title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
@@ -146,7 +147,9 @@ export function NavTop() {
         currentPage === "find"));
 
   return (
-    <header className="sticky top-0 z-50 shrink-0 border-b border-border bg-background">
+    // Glass, no border: content scrolling under it shows through, blurred,
+    // which marks the edge; nearly opaque where blur isn't supported.
+    <header className="sticky top-0 z-50 shrink-0 bg-background/95 supports-[backdrop-filter]:bg-background/70 supports-[backdrop-filter]:backdrop-blur-xl supports-[backdrop-filter]:backdrop-saturate-150">
       {/* Large screens: three columns, the filter centred between the page
           controls (left) and the icons (right). */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 md:px-6 py-3 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">
@@ -185,18 +188,6 @@ export function NavTop() {
             />
           )}
           <div className="ml-auto flex items-center 2xl:col-start-3 2xl:justify-self-end">
-            <Link
-              href="/time-machine"
-              aria-label="Time Machine"
-              title="Time Machine: entitlement history"
-              className={`p-2 rounded-md transition-colors shrink-0 ${
-                pathname.startsWith("/time-machine")
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              }`}
-            >
-              <History className="h-4 w-4" />
-            </Link>
             <KeyboardShortcuts os={os} />
             <ThemeToggle />
           </div>
