@@ -111,6 +111,8 @@ export function arrowNavigate(
   selector: string,
   layout: ArrowLayout,
 ): HTMLElement | undefined {
+  // A widget inside that handled the key itself wins.
+  if (event.defaultPrevented) return;
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
   const target = event.target as HTMLElement;
   if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
