@@ -71,6 +71,18 @@ function stopsOf(group: string, list: OS[]): Stop[] {
   return stops.reverse();
 }
 
+/** The most builds any version of these lines has (the widest row). */
+export function widestRow(lines: { group: string; list: OS[] }[][]) {
+  return Math.max(
+    1,
+    ...lines.flatMap((sources) =>
+      sources.flatMap(({ group, list }) =>
+        stopsOf(group, list).map((stop) => stop.builds.length),
+      ),
+    ),
+  );
+}
+
 /**
  * How long the pointer must rest on a build before its card opens: longer
  * than crossing a build on the way somewhere (tens of ms), short enough to

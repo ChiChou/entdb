@@ -2,9 +2,9 @@
  * The home page while its lists load, shaped like each layout it becomes
  * (oslist.tsx), so nothing jumps when they arrive:
  *
- * - Phones: the platform buttons, the one-line Time Machine, the grid.
- * - Up to very wide: the latest-release cards and the Time Machine card,
- *   then a grid per platform.
+ * - Phones: the one-line Time Machine, the grid (the platform filter is
+ *   in the header).
+ * - Up to very wide: the Time Machine line, then a grid per platform.
  * - Very wide screens: rows of builds set against the axis, the version
  *   labels, and the panel beside (the tabs are in the header).
  *
@@ -41,36 +41,8 @@ export function HomeSkeleton({
     <div aria-busy="true" aria-label="Loading builds">
       {/* Up to very wide screens. */}
       <div className="min-[1800px]:hidden">
-        {/* Phones: the platform buttons. */}
-        <div className="mb-4 flex items-center gap-1 sm:hidden">
-          {[8, 12, 10].map((w) => (
-            <Skeleton
-              key={w}
-              className="h-7 rounded-md"
-              style={{ width: `${w * 4}px` }}
-            />
-          ))}
-        </div>
-        <div className="mx-auto mb-6 grid max-w-[80rem] gap-3 sm:mb-8 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1].map((i) => (
-            <div
-              key={i}
-              className="hidden flex-col rounded-xl border border-border/50 p-5 sm:flex"
-            >
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="mt-2 h-8 w-24" />
-              <Skeleton className="mt-1.5 h-4 w-40" />
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {[0, 1, 2].map((j) => (
-                  <div key={j}>
-                    <Skeleton className="h-3 w-10" />
-                    <Skeleton className="mt-1.5 h-5 w-14" />
-                  </div>
-                ))}
-              </div>
-              <Skeleton className="mt-4 h-4 w-24" />
-            </div>
-          ))}
+        {/* The way into the Time Machine (static: the real one). */}
+        <div className="mx-auto mb-6 max-w-[80rem] sm:mb-8">
           <TimeMachineCard />
         </div>
         {SECTIONS.map(({ cards, codenames }, s) => (
@@ -103,8 +75,13 @@ export function HomeSkeleton({
 
       {/* Very wide screens: as directory-tabs.tsx and release-timeline.tsx. */}
       <div className="hidden min-[1800px]:block">
-        <div className="grid grid-cols-[minmax(0,1fr)_26rem] items-start gap-x-8 min-[2400px]:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
-          <ol>
+        <div className="grid grid-cols-[auto_26rem] items-start justify-center gap-x-10 min-[2400px]:grid-cols-[auto_40rem] min-[2400px]:gap-x-16">
+          <ol
+            className="[--axis:8rem] [--leaf:6.75rem] min-[2400px]:[--axis:9.5rem] min-[2400px]:[--leaf:8.875rem]"
+            style={{
+              width: `calc(${Math.max(...ROWS)} * var(--leaf) + var(--axis))`,
+            }}
+          >
             {ROWS.map((count, i) => (
               <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: static placeholder rows

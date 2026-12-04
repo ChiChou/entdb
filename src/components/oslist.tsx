@@ -262,7 +262,7 @@ export default function OSList() {
     >
       {/* The filter is usable before the list loads (no header shift). */}
       <HeaderPortal>
-        <div className="relative min-w-0 flex-1 sm:max-w-80">
+        <div className="relative min-w-0 flex-1 2xl:w-80 2xl:flex-none">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             type="text"
@@ -309,46 +309,17 @@ export default function OSList() {
 
       {!loading && groups.length > 0 && (
         <>
-          {/* Platform buttons - in header on desktop, inline on mobile */}
+          {/* Platform filter: in the header beside the filter (a segmented
+              control, like its neighbours), at every width. Very wide
+              screens: the directory's tabs choose instead. */}
           <HeaderPortal position="left">
-            {/* Very wide screens: the directory's tabs choose instead. */}
-            <div className="flex items-center gap-1 min-[1800px]:hidden">
-              {groups.map((group) => (
-                <button
-                  type="button"
-                  key={group.name}
-                  onClick={() => togglePlatform(group.name)}
-                  aria-pressed={selectedPlatform === group.name}
-                  className={`px-2 py-1 text-sm rounded-md transition-colors ${
-                    selectedPlatform === group.name
-                      ? "bg-foreground text-background font-medium"
-                      : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-                  }`}
-                >
-                  {getPlatformName(group.name)}
-                </button>
-              ))}
-            </div>
+            <PlatformFilter
+              className="min-[1800px]:hidden"
+              groups={groups}
+              selected={selectedPlatform}
+              onToggle={togglePlatform}
+            />
           </HeaderPortal>
-
-          {/* Mobile platform buttons - shown inline in content */}
-          <div className="flex sm:hidden items-center gap-1 mb-4">
-            {groups.map((group) => (
-              <button
-                type="button"
-                key={group.name}
-                onClick={() => togglePlatform(group.name)}
-                aria-pressed={selectedPlatform === group.name}
-                className={`px-2 py-1 text-sm rounded-md transition-colors ${
-                  selectedPlatform === group.name
-                    ? "bg-foreground text-background font-medium"
-                    : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-                }`}
-              >
-                {getPlatformName(group.name)}
-              </button>
-            ))}
-          </div>
 
           {isFiltering ? (
             <div className="mb-3 text-sm text-muted-foreground">
@@ -359,7 +330,7 @@ export default function OSList() {
             // the Time Machine.
             // (Very wide screens: under the directory's tabs instead.)
             <div className="min-[1800px]:hidden">
-              <LatestReleases groups={groups} />
+              <LatestReleases />
             </div>
           )}
 
@@ -479,5 +450,52 @@ export default function OSList() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Show one platform (or all: pressing the shown one again). A segmented
+ * control styled like the header's others (Major Releases / All Builds,
+ * Keys / Files), so they line up: same track, padding and height.
+ */
+function PlatformFilter({
+  groups,
+  selected,
+  onToggle,
+  className,
+}: {
+  groups: Group[];
+  selected: string | null;
+  onToggle: (name: string) => void;
+  className?: string;
+}) {
+  return (
+    <fieldset
+      className={cn(
+        "m-0 min-w-0 inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]",
+        className,
+      )}
+    >
+      <legend className="sr-only">Platform</legend>
+      {groups.map((group) => {
+        const active = selected === group.name;
+        return (
+          <button
+            type="button"
+            key={group.name}
+            onClick={() => onToggle(group.name)}
+            aria-pressed={active}
+            className={cn(
+              "flex items-center rounded-md px-2.5 text-sm transition-colors sm:px-3",
+              active
+                ? "bg-background font-medium text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {getPlatformName(group.name)}
+          </button>
+        );
+      })}
+    </fieldset>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { goHome } from "@/lib/navigate";
-import { Folder, Key, Moon, Sun } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Folder, Key, Layers, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -53,12 +54,12 @@ function OSBreadcrumb({
         <VersionSwitcher currentOs={os} />
       </div>
 
-      <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30 shrink-0">
+      <div className="inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]">
         <Link
           href={`/os/keys?os=${os}`}
           aria-label="Keys"
           title="Entitlement keys"
-          className={`flex items-center gap-1 px-2 py-1 text-sm rounded-md transition-colors whitespace-nowrap ${
+          className={`flex items-center gap-1 px-2 text-sm rounded-md transition-colors whitespace-nowrap ${
             currentPage === "keys"
               ? "bg-background text-foreground shadow-sm font-medium"
               : "text-muted-foreground hover:text-foreground"
@@ -71,7 +72,7 @@ function OSBreadcrumb({
           href={`/os/files?os=${os}`}
           aria-label="Files"
           title="Binaries by path"
-          className={`flex items-center gap-1 px-2 py-1 text-sm rounded-md transition-colors whitespace-nowrap ${
+          className={`flex items-center gap-1 px-2 text-sm rounded-md transition-colors whitespace-nowrap ${
             currentPage === "files"
               ? "bg-background text-foreground shadow-sm font-medium"
               : "text-muted-foreground hover:text-foreground"
@@ -85,41 +86,38 @@ function OSBreadcrumb({
   );
 }
 
-function HomeControls() {
+/**
+ * Every build, or only each major's releases (the default): one toggle,
+ * "All builds", on or off; a link (?view=all), so it can be opened or
+ * copied. Like the keys page's "Changed only". Very wide screens: the home
+ * page is a timeline with every build either way, so it's hidden there.
+ */
+function AllBuildsToggle() {
   const searchParams = useSearchParams();
-  const view = searchParams.get("view");
-  const options = [
-    { href: "/", label: "Major Releases", active: !view },
-    { href: "/?view=all", label: "All Builds", active: view === "all" },
-  ];
-
+  const on = searchParams.get("view") === "all";
   return (
-    // Very wide screens: the home page is a timeline with every build
-    // either way (directory-tabs.tsx), so there's nothing to toggle.
-    <div className="inline-flex rounded-lg border border-border p-1 bg-muted/30 min-[1800px]:hidden">
-      {options.map(({ href, label, active }) => (
-        <Link
-          key={href}
-          href={href}
-          // "/" after a directly loaded /?view=…: see goHome().
-          onClick={
-            href === "/"
-              ? (event) => {
-                  if (goHome()) event.preventDefault();
-                }
-              : undefined
-          }
-          aria-current={active ? "page" : undefined}
-          className={`px-3 py-1 text-sm rounded-md transition-colors ${
-            active
-              ? "bg-background text-foreground shadow-sm font-medium"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {label}
-        </Link>
-      ))}
-    </div>
+    <Link
+      href={on ? "/" : "/?view=all"}
+      // "/" after a directly loaded /?view=…: see goHome().
+      onClick={
+        on
+          ? (event) => {
+              if (goHome()) event.preventDefault();
+            }
+          : undefined
+      }
+      aria-current={on ? "page" : undefined}
+      title={on ? "Showing every build" : "Show every build"}
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm transition-colors min-[1800px]:hidden",
+        on
+          ? "border-primary/40 bg-primary/15 font-medium text-foreground"
+          : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+      )}
+    >
+      <Layers className="h-3.5 w-3.5" />
+      All builds
+    </Link>
   );
 }
 
@@ -150,47 +148,51 @@ export function NavTop() {
     // Glass, no border: content scrolling under it shows through, blurred,
     // which marks the edge; nearly opaque where blur isn't supported.
     <header className="sticky top-0 z-50 shrink-0 bg-background/95 supports-[backdrop-filter]:bg-background/70 supports-[backdrop-filter]:backdrop-blur-xl supports-[backdrop-filter]:backdrop-saturate-150">
-      {/* Large screens: three columns, the filter centred between the page
-          controls (left) and the icons (right). */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 md:px-6 py-3 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,36rem)_minmax(0,1fr)]">
-        {/* Left group: logo + breadcrumb + left portal */}
-        <div className="flex items-center gap-4 min-w-0 flex-wrap">
-          <h1 className="text-xl font-bold shrink-0">
+      {/*
+        Four pieces: the logo, the page's controls (All builds and the
+        platform; a release's version and Keys/Files), the filter, the icons.
+        - Below lg: row 1 is the logo, the filter across, the icons (the
+          theme toggle in the corner); row 2, the page's controls.
+        - lg: one row, logo and page controls, the filter, the icons.
+        - 2xl: three columns, the filter centred.
+        The logo and page controls share a wrapper that is only a box from
+        lg ("contents" below, so each takes its own place in the rows).
+        Controls share one height (h-9) so everything lines up.
+      */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-6 lg:flex-nowrap 2xl:grid 2xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_minmax(0,1fr)]">
+        <div className="contents lg:flex lg:min-w-0 lg:items-center lg:gap-4 2xl:col-start-1">
+          <h1 className="order-1 shrink-0 text-xl font-bold lg:order-none">
             <Link
               href="/"
-              className="hover:text-muted-foreground transition-colors"
+              className="transition-colors hover:text-muted-foreground"
             >
               entdb
             </Link>
           </h1>
-          {isHome && <HomeControls />}
-          {isHome && (
-            <div
-              id={HEADER_PORTAL_LEFT_ID}
-              className="hidden sm:flex items-center"
-            />
-          )}
-          {isOSPage && os && <OSBreadcrumb os={os} currentPage={currentPage} />}
+          <div className="order-4 flex w-full min-w-0 items-center gap-2 lg:order-none lg:w-auto">
+            {isHome && <AllBuildsToggle />}
+            {isHome && (
+              <div
+                id={HEADER_PORTAL_LEFT_ID}
+                className="flex shrink-0 items-center"
+              />
+            )}
+            {isOSPage && os && (
+              <OSBreadcrumb os={os} currentPage={currentPage} />
+            )}
+          </div>
         </div>
 
-        {/* Filter sits next to the page controls (not pushed to the far edge,
-            which left a wide gap on large screens); the theme toggle takes
-            the far right. Wraps to its own row when there's no room. */}
-        {/* With a filter it needs room to be usable, so it takes its own
-            row rather than shrinking to a few letters. */}
-        <div
-          className={`flex flex-1 items-center gap-2 2xl:contents ${showHeaderControls ? "min-w-[18rem]" : ""}`}
-        >
-          {showHeaderControls && (
-            <div
-              id={HEADER_PORTAL_ID}
-              className="flex min-w-0 max-w-xl flex-1 items-center gap-2 2xl:col-start-2 2xl:max-w-none 2xl:justify-center"
-            />
-          )}
-          <div className="ml-auto flex items-center 2xl:col-start-3 2xl:justify-self-end">
-            <KeyboardShortcuts os={os} />
-            <ThemeToggle />
-          </div>
+        {showHeaderControls && (
+          <div
+            id={HEADER_PORTAL_ID}
+            className="order-2 flex min-w-0 flex-1 items-center gap-2 lg:max-w-xl 2xl:col-start-2 2xl:max-w-none 2xl:flex-none 2xl:justify-self-center"
+          />
+        )}
+
+        <div className="order-3 ml-auto flex shrink-0 items-center 2xl:col-start-3 2xl:justify-self-end">
+          <KeyboardShortcuts os={os} />
+          <ThemeToggle />
         </div>
       </div>
     </header>

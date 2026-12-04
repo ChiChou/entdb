@@ -31,7 +31,11 @@ import {
   byVersionDesc,
   useFigures,
 } from "@/components/latest-releases";
-import { ReleaseTimeline, buildKey } from "@/components/release-timeline";
+import {
+  ReleaseTimeline,
+  buildKey,
+  widestRow,
+} from "@/components/release-timeline";
 import {
   changesHref,
   compact,
@@ -135,6 +139,7 @@ export function DirectoryTabs({ lines }: { lines: DirectoryLine[] }) {
   );
 
   if (!line) return null;
+  const widest = widestRow(lines.map((l) => l.sources));
   const head = line.sources[0];
   const latest = head ? [...head.list].sort(byVersionDesc)[0] : undefined;
   // The whole line, oldest first (OS X, then macOS), for the growth chart.
@@ -156,7 +161,7 @@ export function DirectoryTabs({ lines }: { lines: DirectoryLine[] }) {
         <div
           role="tablist"
           aria-label="Platform"
-          className="order-first hidden shrink-0 rounded-lg border border-border bg-muted/30 p-1 min-[1800px]:inline-flex"
+          className="order-first hidden h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px] min-[1800px]:inline-flex"
         >
           {lines.map((l, n) => {
             const active = l === line;
@@ -172,7 +177,7 @@ export function DirectoryTabs({ lines }: { lines: DirectoryLine[] }) {
                 title={`${count} builds (${n + 1})`}
                 onClick={() => choose(l.id)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-sm transition-colors",
+                  "flex items-center rounded-md px-3 text-sm transition-colors",
                   active
                     ? "bg-background font-medium text-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground",
@@ -184,11 +189,19 @@ export function DirectoryTabs({ lines }: { lines: DirectoryLine[] }) {
           })}
         </div>
       </HeaderPortal>
-      <div className="grid grid-cols-[minmax(0,1fr)_26rem] items-start gap-x-8 min-[2400px]:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)]">
+      {/* Timeline and panel centred together, each its own width: the
+          timeline as wide as the widest row of either line (switching
+          lines moves nothing; no empty stretch where a line's rows are
+          short), the panel fixed. Widths are the timeline's own
+          (release-timeline.tsx): a build 6.5rem + 0.25rem gap, the axis
+          6.5rem + 1.5rem gap; a size up from 2400px. */}
+      <div className="grid grid-cols-[auto_26rem] items-start justify-center gap-x-10 min-[2400px]:grid-cols-[auto_40rem] min-[2400px]:gap-x-16">
         <section
           id={`timeline-${line.id}`}
           role="tabpanel"
           aria-label={line.title}
+          className="[--axis:8rem] [--leaf:6.75rem] min-[2400px]:[--axis:9.5rem] min-[2400px]:[--leaf:8.875rem]"
+          style={{ width: `calc(${widest} * var(--leaf) + var(--axis))` }}
         >
           <ReleaseTimeline
             key={line.id}
