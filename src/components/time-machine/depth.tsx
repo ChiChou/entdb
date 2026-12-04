@@ -10,23 +10,37 @@
  *   world, eased toward the selected item every frame; each item derives its
  *   depth, rise and fade from --cam (globals.css, .depth-*). React
  *   re-renders only when the camera crosses an item.
- * - Trackpad / wheel / touch: with `onSide`, vertical scrolls step `onSide` (down
- *   = +1) and horizontal ones are ignored (a touch swipe steps along either
- *   axis, up or left = +1); without it, scrolls scrub
- *   through the stack, following the fingers, then settle on an item.
- * - Keyboard (the stack is a slider): ↑ newer, ↓ older, ←/→ to `onSide`
- *   (else older/newer), PageUp/PageDown between ticks, Home/End.
+ * - Directions: the past is up and to the left. Older items climb up behind
+ *   the front one and the edge timeline has the oldest on top, so every input
+ *   that moves "up" or "left" goes back in time:
+ *   - Wheel / trackpad: scrolling up = older. With natural scrolling the
+ *     fingers move down, pulling the older item above down to the front.
+ *   - Touch: the stack follows the finger; dragging down (or right) = older.
+ *   Scrolls and swipes scrub the stack, following the fingers, then settle
+ *   on an item. With `onSide`, a horizontal touch swipe steps `onSide`
+ *   instead (finger left = +1, the row following it) and horizontal wheel
+ *   scrolls are ignored (two axes on one trackpad are hard to control);
+ *   without it, either axis scrubs.
+ * - Keyboard (a vertical slider whose value is how far back in time): ↑
+ *   older, ↓ newer, ←/→ to `onSide` (else older/newer), PageUp/PageDown
+ *   between ticks (up = older), Home oldest (top), End newest.
  * - Reduced motion: the camera jumps instead of easing.
  */
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { cn } from "@/lib/utils";
 
 const EASE = 0.14; // per-frame approach to the target
 const PX_PER_ITEM = 140; // vertical trackpad travel for one item
-const PX_PER_SIDE = 90; // trackpad travel for one side step
 const SETTLE_MS = 160; // quiet time before snapping to an item
 const PX_PER_TOUCH = 56; // finger travel for one side step
 const TOUCH_SLOP = 8; // movement before a touch counts as a swipe
@@ -63,6 +77,12 @@ function useDepthCamera({
   const scene = useRef<HTMLDivElement>(null);
   const target = useRef(index);
   const cam = useRef(index);
+  const current = useRef(index);
+  current.current = index;
+  // The latest callbacks, read at call time: the listeners stay bound for
+  // the whole gesture (callers pass new functions on every render).
+  const latest = useRef({ onIndex, onSide });
+  latest.current = { onIndex, onSide };
   const [near, setNear] = useState(index);
   const reduced = useRef(false);
 
@@ -88,14 +108,40 @@ function useDepthCamera({
     };
     frame.current = requestAnimationFrame(tick);
   }, []);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frame.current);
+      // Cleared, or a remount (React's dev double mount) would find a
+      // "running" loop that no longer exists and never start one.
+      frame.current = 0;
+    },
+    [],
+  );
+  // The camera is the loop's alone: as a React style it would be rewritten
+  // on every selection, cutting each flight short. Placed before paint.
+  useLayoutEffect(() => {
+    world.current?.style.setProperty("--cam", cam.current.toFixed(4));
+  }, []);
   useEffect(() => {
     target.current = index;
     run();
   }, [index, run]);
 
-  // Trackpad: steps `onSide`, or scrubs the stack continuously (down =
-  // older, into the stack) and settles when idle.
+  // Settle a scrub on the nearest item. Back on the item it started from,
+  // nothing is selected anew (that would reset the caller's choice within it,
+  // e.g. the build within a version): the camera just returns.
+  const settleScrub = useCallback(() => {
+    const nearest = Math.round(target.current);
+    if (nearest === current.current) {
+      target.current = nearest;
+      run();
+    } else {
+      latest.current.onIndex(nearest);
+    }
+  }, [run]);
+
+  // Trackpad: scrubs the stack continuously (up = older) and settles when
+  // idle.
   const settle = useRef(0);
   const side = useRef(0);
   const onWheel = useCallback(
@@ -107,31 +153,20 @@ function useDepthCamera({
       // Lines (mouse wheels) are much coarser than pixels (trackpads).
       const unit = event.deltaMode === 1 ? 40 : 1;
       const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      if (onSide) {
-        // One scroll direction only: vertical steps item by item (down =
-        // +1); horizontal swipes are ignored (two axes are hard to control).
-        if (horizontal) return;
-        side.current += event.deltaY * unit;
-        while (Math.abs(side.current) >= PX_PER_SIDE) {
-          const step = side.current > 0 ? 1 : -1;
-          side.current -= step * PX_PER_SIDE;
-          onSide(step);
-        }
-        return;
-      }
+      // With side steps, the wheel keeps to one axis: ←/→ and clicks pick
+      // within an item.
+      if (onSide && horizontal) return;
       const delta = (horizontal ? event.deltaX : event.deltaY) * unit;
+      // Positive deltas (scrolling down or right) are newer.
       target.current = Math.min(
         last,
-        Math.max(0, target.current - delta / PX_PER_ITEM),
+        Math.max(0, target.current + delta / PX_PER_ITEM),
       );
       run();
       window.clearTimeout(settle.current);
-      settle.current = window.setTimeout(
-        () => onIndex(Math.round(target.current)),
-        SETTLE_MS,
-      );
+      settle.current = window.setTimeout(settleScrub, SETTLE_MS);
     },
-    [last, onIndex, onSide, run],
+    [last, onSide, run, settleScrub],
   );
   useEffect(() => {
     const el = scene.current;
@@ -141,13 +176,10 @@ function useDepthCamera({
     return () => el.removeEventListener("wheel", onWheel);
   }, [onWheel]);
 
-  // The latest callbacks, read at call time: the listeners stay bound for
-  // the whole gesture (callers pass new functions on every render).
-  const latest = useRef({ onIndex, onSide });
-  latest.current = { onIndex, onSide };
   // Touch: a swipe is a scroll. The first few pixels pick its axis; then
-  // up (or left) = older, like scrolling down, step by step as the finger
-  // travels. Without `onSide` it scrubs the stack and settles on lift.
+  // the stack follows the finger, down (or right) = older. A vertical swipe
+  // scrubs the stack and settles on lift; with `onSide`, a horizontal one
+  // steps `onSide` as the finger travels (left = +1).
   useEffect(() => {
     const el = scene.current;
     if (!el) return;
@@ -183,7 +215,7 @@ function useDepthCamera({
       const delta = moved - travelled;
       travelled = moved;
       const { onSide: step } = latest.current;
-      if (step) {
+      if (step && axis === "x") {
         side.current += delta;
         while (Math.abs(side.current) >= PX_PER_TOUCH) {
           const dir = side.current > 0 ? 1 : -1;
@@ -192,9 +224,10 @@ function useDepthCamera({
         }
         return;
       }
+      // Positive deltas (scrolling down or right) are newer.
       target.current = Math.min(
         last,
-        Math.max(0, target.current - delta / PX_PER_ITEM),
+        Math.max(0, target.current + delta / PX_PER_ITEM),
       );
       run();
     };
@@ -202,8 +235,7 @@ function useDepthCamera({
       if (!from) return;
       from = null;
       side.current = 0;
-      if (!latest.current.onSide && axis)
-        latest.current.onIndex(Math.round(target.current));
+      if (axis === "y" || (axis && !latest.current.onSide)) settleScrub();
     };
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
@@ -215,7 +247,7 @@ function useDepthCamera({
       el.removeEventListener("touchend", onEnd);
       el.removeEventListener("touchcancel", onEnd);
     };
-  }, [last, run]);
+  }, [last, run, settleScrub]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -226,12 +258,13 @@ function useDepthCamera({
     }
     const stops = ticks.map((t) => t.index);
     const next = {
-      ArrowUp: index + 1,
-      ArrowRight: index + 1,
-      ArrowDown: index - 1,
+      // Up (and left) is the past, as on screen.
+      ArrowUp: index - 1,
       ArrowLeft: index - 1,
-      PageUp: stops.find((s) => s > index) ?? last,
-      PageDown: [...stops].reverse().find((s) => s < index) ?? 0,
+      ArrowDown: index + 1,
+      ArrowRight: index + 1,
+      PageUp: [...stops].reverse().find((s) => s < index) ?? 0,
+      PageDown: stops.find((s) => s > index) ?? last,
       Home: 0,
       End: last,
     }[event.key];
@@ -248,7 +281,7 @@ function useDepthCamera({
   ) {
     visible.push(i);
   }
-  return { world, scene, onKeyDown, visible };
+  return { world, scene, onKeyDown, visible, near };
 }
 
 /**
@@ -263,6 +296,7 @@ export function DepthStack({
   ticks,
   onSide,
   onPick,
+  onNear,
   label,
   valueText,
   renderItem,
@@ -283,6 +317,9 @@ export function DepthStack({
   /** A click on a layer behind, on an element marked
    *  `data-depth-pick="value"`: called with the value instead of onIndex. */
   onPick?: (value: string) => void;
+  /** The item the camera is at, as it passes each one in flight (and the
+   *  selected one once it arrives): for views that follow the journey. */
+  onNear?: (item: number) => void;
   label: string;
   valueText: string;
   renderItem: (i: number, active: boolean) => React.ReactNode;
@@ -297,13 +334,18 @@ export function DepthStack({
   /** Scale of the whole stack, e.g. so a wide front item fits. */
   zoom?: number;
 }) {
-  const { world, scene, onKeyDown, visible } = useDepthCamera({
+  const { world, scene, onKeyDown, visible, near } = useDepthCamera({
     index,
     count,
     onIndex,
     ticks,
     onSide,
   });
+  const onNearRef = useRef(onNear);
+  onNearRef.current = onNear;
+  useEffect(() => {
+    onNearRef.current?.(near);
+  }, [near]);
 
   // Full screen: the page behind doesn't scroll, and the scene has focus so
   // the keys work straight away.
@@ -333,9 +375,12 @@ export function DepthStack({
       tabIndex={0}
       onKeyDown={onKeyDown}
       aria-label={label}
+      // Its value is how far back in time (0 = newest), so ↑ (older) raises
+      // it, as screen readers expect of a slider.
+      aria-orientation="vertical"
       aria-valuemin={0}
       aria-valuemax={count - 1}
-      aria-valuenow={index}
+      aria-valuenow={count - 1 - index}
       aria-valuetext={valueText}
       className={cn(
         "depth-scene overflow-hidden outline-none",
@@ -352,7 +397,6 @@ export function DepthStack({
         ref={world}
         className="depth-world absolute transition-[left,top,scale] duration-300"
         style={{
-          ["--cam" as string]: String(index),
           left: center?.x ?? "50%",
           top: center?.y ?? "58%",
           scale: zoom === 1 ? undefined : String(zoom),
@@ -403,8 +447,8 @@ export function DepthStack({
 }
 
 /**
- * The left-edge timeline, oldest on top: it runs the way a swipe or scroll
- * travels (up / down the page = older). Arrows step through the stack.
+ * The left-edge timeline, oldest on top, like the stack it indexes: its mark
+ * moves the way you scroll (up = older). Arrows step through the stack.
  */
 function EdgeTimeline({
   count,

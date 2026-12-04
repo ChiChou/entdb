@@ -6,13 +6,17 @@
  *
  * - Centre: one layer per version (major; OS X by minor), receding into a
  *   starfield, the selected one in front and older ones behind. A layer is
- *   its builds as equal cards in one row, newest first; a card's key and
+ *   its builds as equal cards in one row, oldest first; a card's key and
  *   file counts link to those pages.
  * - Left edge: the version scrub. Right: the side panel, the selected
  *   release's added/removed keys (Changes) or the platform's growth (Trends).
  *
- * Travel: scrolling steps build by build (down = older, on into the
- * previous version); ↑/↓ jump between versions, ←/→ between builds.
+ * Directions: the past is up and to the left, everywhere. Older versions
+ * climb up behind the front one and the version scrub has the oldest on top,
+ * so scrolling up (fingers down on a trackpad, dragging down on a screen)
+ * and ↑ fly back to older versions, landing on each one's newest build.
+ * Within a version, builds run oldest to newest left to right: ←/→, a
+ * horizontal swipe (the row follows the finger) or a click on a card.
  * Platform: the switcher at the top, or 1/2/3. Escape leaves. Nothing is
  * kept in the URL: it always opens on the newest iOS release.
  */
@@ -228,6 +232,13 @@ function Scene({
     [planes],
   );
   const os = builds[index];
+  // The version the camera is passing in flight: the panel follows the
+  // journey, showing each version's newest build on the way, and settles on
+  // the selected build when the camera arrives.
+  const [passing, setPassing] = useState(plane);
+  const shown =
+    passing !== plane && planes[passing] ? planes[passing].end : index;
+  const shownOs = builds[shown];
   const platform = getPlatformName(group);
   const current = useRef(index);
   current.current = index;
@@ -299,12 +310,13 @@ function Scene({
       index={plane}
       // Another major version: select its release of record (newest).
       onIndex={(p) => onIndex(planes[p].end)}
+      onNear={setPassing}
       onSide={(step) => {
-        // Rows run newest first, so +1 (→, or scrolling down) is older.
+        // Rows run oldest first, so +1 (→, or swiping left) is newer.
         // Several steps can land before a re-render: count from the latest.
         current.current = Math.min(
           builds.length - 1,
-          Math.max(0, current.current - step),
+          Math.max(0, current.current + step),
         );
         onIndex(current.current);
       }}
@@ -341,7 +353,7 @@ function Scene({
               // No title bar: the toggle in the top bar names and closes it.
               aria-label={
                 panel === "changes"
-                  ? `Changes in ${os.version}`
+                  ? `Changes in ${shownOs.version}`
                   : `${platform} over time`
               }
             >
@@ -359,22 +371,22 @@ function Scene({
                     release it describes. */}
                 <p className="mb-3 text-sm text-muted-foreground sm:hidden">
                   <span className="font-semibold text-foreground">
-                    {platform} {os.version}
+                    {platform} {shownOs.version}
                   </span>{" "}
-                  <span className="font-mono text-xs">{os.build}</span>
+                  <span className="font-mono text-xs">{shownOs.build}</span>
                 </p>
                 {panel === "changes" ? (
                   <ChangeLists
                     group={group}
                     builds={builds}
                     stats={stats}
-                    index={index}
+                    index={shown}
                   />
                 ) : (
                   <Trends
                     group={group}
                     data={data}
-                    index={index}
+                    index={shown}
                     onIndex={onIndex}
                   />
                 )}
@@ -389,8 +401,9 @@ function Scene({
 
 /**
  * One version's layer: its builds as equal cards side by side in one row,
- * newest first (older to the right; the front row slides to keep the
- * selected card in view). No title or background: the cards are the layer.
+ * oldest first, like a time axis (newer to the right; the front row slides to
+ * keep the selected card in view, and a row behind shows its newest builds,
+ * where travel lands). No title or background: the cards are the layer.
  */
 function VersionStack({
   group,
@@ -411,14 +424,14 @@ function VersionStack({
   selected: number | null;
   onSelect: (i: number) => void;
 }) {
-  // One row, newest first; older builds continue to the right.
+  // One row, oldest first; newer builds continue to the right.
   const members: number[] = [];
-  for (let i = plane.end; i >= plane.start; i--) members.push(i);
+  for (let i = plane.start; i <= plane.end; i++) members.push(i);
   const columns = Math.min(members.length, visibleColumns);
   const active = selected !== null;
   // The front row slides to keep the selected card about mid-window.
   const step = CARD_W + CARD_GAP;
-  const at = selected === null ? 0 : members.indexOf(selected);
+  const at = members.indexOf(selected ?? plane.end);
   const slide = Math.max(
     0,
     Math.min(at - Math.floor(visibleColumns / 2), members.length - columns),
