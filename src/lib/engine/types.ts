@@ -21,6 +21,8 @@ export interface Engine {
   getPaths(build: string): Promise<string[]>;
   getBinaryXML(build: string, path: string): Promise<string>;
   getKeys(build: string): Promise<string[]>;
+  /** Each key in `build` with the number of binaries that have it. */
+  getKeyCounts(build: string): Promise<[string, number][]>;
   getPathsForKey(build: string, key: string): Promise<string[]>;
   /** Binaries with `key` in `build`, mapped to their value (parsed plist). */
   getValuesForKey(build: string, key: string): Promise<Map<string, unknown>>;

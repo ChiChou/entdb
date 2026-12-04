@@ -11,6 +11,7 @@ import type { Group, OS } from "@/lib/types";
 import { DirectoryTabs } from "./directory-tabs";
 import { GridView } from "./grid-view";
 import { HeaderPortal } from "./header-portal";
+import { HomeSearch } from "./home-search";
 import { HomeSkeleton } from "./home-skeleton";
 import { widestRow } from "./release-timeline";
 import { Button } from "./ui/button";
@@ -72,67 +73,50 @@ export default function OSList() {
       .finally(() => setLoading(false));
   }, []);
 
-  const filteredGroups = useMemo(() => {
-    const kw = debouncedKeyword.toLowerCase();
-    return groups
-      .map((g) => {
-        if (!kw) return g;
-        // Filter OS entries by product name, version or build
-        const filteredList = g.list.filter(
-          (os) =>
-            os.name.toLowerCase().includes(kw) ||
-            os.version.toLowerCase().includes(kw) ||
-            os.build.toLowerCase().includes(kw),
-        );
-        return { ...g, list: filteredList };
-      })
-      .filter((g) => g.list.length > 0);
-  }, [groups, debouncedKeyword]);
-
-  const totalCount = useMemo(() => {
-    return groups.reduce((sum, g) => sum + g.list.length, 0);
-  }, [groups]);
-
-  const filteredCount = useMemo(() => {
-    return filteredGroups.reduce((sum, g) => sum + g.list.length, 0);
-  }, [filteredGroups]);
-
-  const isFiltering = debouncedKeyword.length > 0;
+  // A query searches keys and paths (home-search.tsx); its results take
+  // the list's place until it's cleared.
+  const searching = debouncedKeyword.trim().length > 0;
 
   // One timeline per line of releases. OS X and macOS are one line (a new
   // name, not a new platform): macOS, then OS X.
-  const lines = useMemo(() => linesOf(filteredGroups), [filteredGroups]);
+  const lines = useMemo(() => linesOf(groups), [groups]);
   // The frame both views share (AGENTS.md: the view switch stays put): the
-  // timeline's width, its widest row of all builds (unfiltered, so typing
-  // doesn't resize it), plus the panel on very wide screens.
-  const widest = useMemo(
-    () => widestRow(linesOf(groups).map((l) => l.sources)),
-    [groups],
-  );
-
-  // While filtering, how many builds match; under the toolbar.
-  const status = isFiltering
-    ? `${filteredCount} of ${totalCount} builds`
-    : undefined;
+  // timeline's width, its widest row, plus the panel on very wide screens.
+  const widest = useMemo(() => widestRow(lines.map((l) => l.sources)), [lines]);
 
   return (
     // Arrow keys move between builds by position (the timeline's rows).
     <div onKeyDown={(event) => arrowNavigate(event, "[data-nav-item]", "grid")}>
-      {/* The filter is usable before the list loads (no header shift). */}
+      {/* The search is usable before the list loads (no header shift). */}
       <HeaderPortal>
-        <div className="relative min-w-0 flex-1 2xl:w-80 2xl:flex-none">
+        <div className="relative min-w-0 flex-1 2xl:w-[32rem] 2xl:flex-none">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Filter..."
+            placeholder="Search keys and paths..."
+            aria-label="Search entitlement keys and binary paths"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
+            onKeyDown={(event) => {
+              // Enter opens the first result; ↓ moves into the results.
+              const first = document.querySelector<HTMLElement>(
+                "[data-search-result]",
+              );
+              if (!first) return;
+              if (event.key === "Enter") {
+                event.preventDefault();
+                first.click();
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                first.focus();
+              }
+            }}
             className="pl-9 pr-9"
           />
           {!keyword && (
             <kbd
               className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[11px] text-muted-foreground sm:block"
-              title="Press / to filter"
+              title="Press / to search"
             >
               /
             </kbd>
@@ -142,6 +126,7 @@ export default function OSList() {
               variant="ghost"
               size="sm"
               onClick={() => setKeyword("")}
+              aria-label="Clear search"
               className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 p-0"
             >
               <X className="h-4 w-4" />
@@ -150,7 +135,9 @@ export default function OSList() {
         </div>
       </HeaderPortal>
 
-      {loading && (
+      {searching && <HomeSearch query={debouncedKeyword} />}
+
+      {!searching && loading && (
         // Shaped like whichever layout the page becomes.
         // In the frame, sized for the longest row iOS has had (9 builds).
         <Frame widest={9}>
@@ -158,13 +145,13 @@ export default function OSList() {
         </Frame>
       )}
 
-      {!loading && groups.length === 0 && (
+      {!searching && !loading && groups.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
           Failed to fetch OS list
         </div>
       )}
 
-      {!loading && groups.length > 0 && (
+      {!searching && !loading && groups.length > 0 && (
         <Frame widest={widest}>
           {view === "timeline" ? (
             // One timeline at a time, under tabs (iOS; the Mac, OS X
@@ -172,15 +159,13 @@ export default function OSList() {
             // the latest release. The toolbar heads it.
             <DirectoryTabs
               lines={lines}
-              toolbar={(tabs) => (
-                <ViewToolbar view="timeline" lead={tabs} status={status} />
-              )}
+              toolbar={(tabs) => <ViewToolbar view="timeline" lead={tabs} />}
             />
           ) : (
             // The earlier home page's grid, for whoever prefers it.
             <>
-              <ViewToolbar view={view} status={status} />
-              <GridView groups={filteredGroups} all={view === "all"} />
+              <ViewToolbar view={view} />
+              <GridView groups={groups} all={view === "all"} />
             </>
           )}
         </Frame>

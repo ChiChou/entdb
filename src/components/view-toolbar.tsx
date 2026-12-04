@@ -87,13 +87,10 @@ const SEGMENT =
 export function ViewToolbar({
   view,
   lead,
-  status,
 }: {
   view: HomeView;
   /** After the view switch: the timeline's platform tabs. */
   lead?: React.ReactNode;
-  /** A line under the toolbar (while filtering, the count). */
-  status?: React.ReactNode;
 }) {
   const href = useViewHref();
   const grid = view !== "timeline";
@@ -104,7 +101,7 @@ export function ViewToolbar({
     // wraps (centred) rather than overflow. Set apart from the list below
     // (more on tall screens; the list is nearly always taller than the
     // screen, so centring it vertically wouldn't apply).
-    <div className="relative col-span-full mb-10 flex flex-wrap items-center justify-center gap-2 [@media(min-height:900px)]:mb-14">
+    <div className="col-span-full mb-10 flex flex-wrap items-center justify-center gap-2 [@media(min-height:900px)]:mb-14">
       <nav
         aria-label="View"
         className="inline-flex h-9 shrink-0 items-stretch rounded-lg border border-border bg-muted/30 p-[3px]"
@@ -172,16 +169,6 @@ export function ViewToolbar({
         <span className="relative">Time Machine</span>
         <ArrowRight className="relative hidden h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 sm:block" />
       </Link>
-      {/* In the space under the toolbar, out of the flow: showing or
-          hiding it moves nothing (AGENTS.md). */}
-      {status && (
-        <output
-          data-toolbar-status
-          className="absolute inset-x-0 top-full mt-2 block text-center text-sm text-muted-foreground tabular-nums"
-        >
-          {status}
-        </output>
-      )}
     </div>
   );
 }
