@@ -90,7 +90,9 @@ export function VersionSwitcher({ currentOs }: { currentOs: string }) {
           aria-expanded={open}
           {...{ [VERSION_PICKER_ATTR]: "" }}
           title="Switch version (v)"
-          className="justify-between font-mono sm:min-w-[200px]"
+          // A fixed width, fitting the longest label (a beta): switching
+          // versions doesn't move the Keys/Files toggle beside it (AGENTS.md).
+          className="w-36 justify-between font-mono sm:w-60"
         >
           {loading ? (
             "Loading..."
@@ -139,6 +141,7 @@ export function VersionSwitcher({ currentOs }: { currentOs: string }) {
 
             return (
               <button
+                type="button"
                 key={os.build}
                 onClick={() => handleSelect(os)}
                 className={`w-full flex items-center justify-between px-2 py-1.5 text-sm rounded hover:bg-accent cursor-pointer ${

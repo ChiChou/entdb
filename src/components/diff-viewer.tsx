@@ -1,9 +1,18 @@
 "use client";
 
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  type KeyDiffEntry,
+  type PlistDiff,
+  computeKeyLevelDiff,
+  diffPlistKeys,
+} from "@/lib/plist";
+import { ChevronRight, Columns2, Rows3 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { diffPlistKeys, computeKeyLevelDiff, type PlistDiff, type KeyDiffEntry } from "@/lib/plist";
-import { Columns2, Rows3, ChevronRight } from "lucide-react";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 interface DiffViewerProps {
   oldXml: string;
@@ -19,7 +28,9 @@ export function DiffViewer({
   newLabel,
 }: DiffViewerProps) {
   const [viewMode, setViewMode] = useState<"unified" | "split">(
-    typeof window !== "undefined" && window.innerWidth < 480 ? "unified" : "split"
+    typeof window !== "undefined" && window.innerWidth < 480
+      ? "unified"
+      : "split",
   );
 
   const keysDiff = useMemo(
@@ -40,8 +51,8 @@ export function DiffViewer({
   if (!hasChanges) {
     return (
       <div className="text-sm text-gray-500 dark:text-gray-400 p-4 border rounded-lg">
-        No changes between {oldLabel.split("_")[0]} and{" "}
-        {newLabel.split("_")[0]}.
+        No changes between {oldLabel.split("_")[0]} and {newLabel.split("_")[0]}
+        .
       </div>
     );
   }
@@ -50,34 +61,38 @@ export function DiffViewer({
     <div className="space-y-4">
       <DiffSummary diff={keysDiff} />
       <div className="rounded-lg overflow-hidden border bg-muted/30">
-        <div className="flex items-center justify-between px-4 py-2 bg-muted text-sm font-medium border-b">
-          {viewMode === "unified" ? (
-            <>
-              <span className="text-red-400">- {oldLabel}</span>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setViewMode("split")}
-                  className="p-1.5 rounded hover:bg-accent transition-colors"
-                  title="Split view"
-                >
-                  <Columns2 className="h-4 w-4" />
-                </button>
-              </div>
-              <span className="text-green-400">+ {newLabel}</span>
-            </>
-          ) : (
-            <>
-              <span className="text-red-400 flex-1">- {oldLabel}</span>
+        {/* Old label, the mode switch, new label: the switch in a fixed
+            middle column, so it never moves with the mode or the labels'
+            lengths (AGENTS.md); both modes named, the current one marked. */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b bg-muted px-4 py-2 text-sm font-medium">
+          <span className="truncate text-red-400">- {oldLabel}</span>
+          <div className="inline-flex h-8 items-stretch rounded-lg border border-border bg-background/40 p-[3px]">
+            {(
+              [
+                ["unified", "Unified", Rows3],
+                ["split", "Split", Columns2],
+              ] as const
+            ).map(([mode, label, Icon]) => (
               <button
-                onClick={() => setViewMode("unified")}
-                className="p-1.5 rounded hover:bg-accent transition-colors mx-2"
-                title="Unified view"
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                title={`${label} view`}
+                className={`flex w-[5.5rem] items-center justify-center gap-1.5 rounded-md text-xs transition-colors ${
+                  viewMode === mode
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
-                <Rows3 className="h-4 w-4" />
+                <Icon className="h-3.5 w-3.5" />
+                {label}
               </button>
-              <span className="text-green-400 flex-1 text-right">+ {newLabel}</span>
-            </>
-          )}
+            ))}
+          </div>
+          <span className="truncate text-right text-green-400">
+            + {newLabel}
+          </span>
         </div>
 
         {viewMode === "unified" ? (
@@ -276,30 +291,39 @@ function KeyDiffBlock({
 }
 
 function DiffSummary({ diff }: { diff: PlistDiff }) {
-  const totalChanges = diff.added.length + diff.removed.length + diff.changed.length;
+  const totalChanges =
+    diff.added.length + diff.removed.length + diff.changed.length;
 
   const summaryParts = [];
   if (diff.added.length > 0) summaryParts.push(`${diff.added.length} added`);
-  if (diff.removed.length > 0) summaryParts.push(`${diff.removed.length} removed`);
-  if (diff.changed.length > 0) summaryParts.push(`${diff.changed.length} changed`);
+  if (diff.removed.length > 0)
+    summaryParts.push(`${diff.removed.length} removed`);
+  if (diff.changed.length > 0)
+    summaryParts.push(`${diff.changed.length} changed`);
 
   return (
     <Collapsible>
       <CollapsibleTrigger className="flex items-center gap-2 text-sm hover:bg-accent px-2 py-1.5 -mx-2 rounded transition-colors group w-full text-left">
         <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
         <span className="font-medium">{totalChanges} changes</span>
-        <span className="text-muted-foreground">({summaryParts.join(", ")})</span>
+        <span className="text-muted-foreground">
+          ({summaryParts.join(", ")})
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-2 pl-6 space-y-3">
         {diff.added.length > 0 && (
           <div className="text-sm">
             <div className="flex items-center gap-2 mb-1">
               <span className="inline-block w-3 h-3 rounded bg-green-500 shrink-0" />
-              <strong>{diff.added.length}</strong> <span className="text-muted-foreground">added</span>
+              <strong>{diff.added.length}</strong>{" "}
+              <span className="text-muted-foreground">added</span>
             </div>
             <div className="pl-5 flex flex-wrap gap-1">
               {diff.added.map((key) => (
-                <code key={key} className="text-xs bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded">
+                <code
+                  key={key}
+                  className="text-xs bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded"
+                >
                   {key}
                 </code>
               ))}
@@ -310,11 +334,15 @@ function DiffSummary({ diff }: { diff: PlistDiff }) {
           <div className="text-sm">
             <div className="flex items-center gap-2 mb-1">
               <span className="inline-block w-3 h-3 rounded bg-red-500 shrink-0" />
-              <strong>{diff.removed.length}</strong> <span className="text-muted-foreground">removed</span>
+              <strong>{diff.removed.length}</strong>{" "}
+              <span className="text-muted-foreground">removed</span>
             </div>
             <div className="pl-5 flex flex-wrap gap-1">
               {diff.removed.map((key) => (
-                <code key={key} className="text-xs bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-1.5 py-0.5 rounded">
+                <code
+                  key={key}
+                  className="text-xs bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300 px-1.5 py-0.5 rounded"
+                >
                   {key}
                 </code>
               ))}
@@ -325,11 +353,15 @@ function DiffSummary({ diff }: { diff: PlistDiff }) {
           <div className="text-sm">
             <div className="flex items-center gap-2 mb-1">
               <span className="inline-block w-3 h-3 rounded bg-yellow-500 shrink-0" />
-              <strong>{diff.changed.length}</strong> <span className="text-muted-foreground">changed</span>
+              <strong>{diff.changed.length}</strong>{" "}
+              <span className="text-muted-foreground">changed</span>
             </div>
             <div className="pl-5 flex flex-wrap gap-1">
               {diff.changed.map((key) => (
-                <code key={key} className="text-xs bg-yellow-100 dark:bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 px-1.5 py-0.5 rounded">
+                <code
+                  key={key}
+                  className="text-xs bg-yellow-100 dark:bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 px-1.5 py-0.5 rounded"
+                >
                   {key}
                 </code>
               ))}
