@@ -21,8 +21,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -32,10 +35,10 @@ jobs:
           static_site_generator: next
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: npm ci
 
       - name: Build with Next.js
-        run: bun run build
+        run: npm run build
         env:
           NEXT_PUBLIC_BASE_PATH: ${{ steps.configure-pages.outputs.base_path || '' }}
           NEXT_PUBLIC_DATA_URL: ${{ vars.DATA_PATH || '/entdb-data' }}
