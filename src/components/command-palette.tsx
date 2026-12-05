@@ -39,7 +39,7 @@ import type { OS } from "@/lib/types";
 
 /**
  * ⌘⇧P / Ctrl+Shift+P (or ⌘K): jump to a page or to any OS version, plus
- * a few local actions. Only the OS lists are fetched (cached per page).
+ * a few local actions. Only the OS lists are fetched.
  * Desktop only; phones have no shortcut to open it.
  */
 
@@ -63,7 +63,7 @@ interface Platform {
   list: OS[];
 }
 
-/** Every platform's builds; the engine caches the lists per page. */
+/** Every platform's builds. */
 async function loadPlatforms(): Promise<Platform[]> {
   const names: string[] = await fetch(`${dataURL}/groups.json`).then((r) =>
     r.json(),

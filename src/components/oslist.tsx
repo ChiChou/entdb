@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { arrowNavigate } from "@/lib/arrow-nav";
+import { createEngine } from "@/lib/engine";
 import { dataURL } from "@/lib/env";
 import { navigate } from "@/lib/navigate";
 import type { Group, OS } from "@/lib/types";
@@ -70,11 +71,7 @@ export default function OSList() {
       .then(async (groupList: string[]) =>
         Promise.all(
           groupList.map(async (group) => {
-            const response = await fetch(`${dataURL}/${group}/list.json`).then(
-              responseOK,
-            );
-
-            const data = await response.json();
+            const data = await (await createEngine(group)).listOS();
 
             return {
               name: group,

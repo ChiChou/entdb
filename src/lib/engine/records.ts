@@ -79,21 +79,24 @@ function inRanges(ranges: number[], ordinal: number) {
   return false;
 }
 
-/** Records are immutable per deploy; share fetches across pages. */
-const cache = new Map<string, Promise<unknown>>();
+/**
+ * Requests in flight, so simultaneous callers share one fetch. Settled
+ * requests are dropped: the browser's HTTP cache keeps the responses.
+ */
+const inFlight = new Map<string, Promise<unknown>>();
 
 /** Fetch a JSON record; null when it doesn't exist (404). */
 function fetchRecord<T>(url: string): Promise<T | null> {
-  let pending = cache.get(url) as Promise<T | null> | undefined;
+  let pending = inFlight.get(url) as Promise<T | null> | undefined;
   if (!pending) {
     pending = fetch(url).then((r) => {
       if (r.status === 404) return null;
       if (!r.ok) throw new Error(`Failed to fetch ${url}: ${r.status}`);
       return r.json() as Promise<T>;
     });
-    // Don't cache failures, so a retry can succeed.
-    pending.catch(() => cache.delete(url));
-    cache.set(url, pending);
+    inFlight.set(url, pending);
+    // Settled either way; catch so this branch isn't an unhandled rejection.
+    pending.finally(() => inFlight.delete(url)).catch(() => {});
   }
   return pending;
 }
@@ -105,7 +108,10 @@ export class RecordEngine implements Engine {
     this.#base = `${dataURL}/${group}`;
   }
 
-  /** The cached list, in ordinal order. Never hand this array out. */
+  /**
+   * Builds in ordinal order. Callers at the same moment share this array:
+   * never hand it out.
+   */
   private async builds(): Promise<OS[]> {
     const list = await fetchRecord<OS[]>(`${this.#base}/list.json`);
     if (!list) throw new Error(`No builds for ${this.#base}`);
