@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { createEngine } from "@/lib/engine";
 import type { BuildStats } from "@/lib/engine/types";
+import { findHref as findPageHref } from "@/lib/key-query";
 import { versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 
@@ -111,11 +112,7 @@ export function changesHref(group: string, os: OS, previous: OS) {
 
 /** The find page for `key` in `os`. */
 export function findHref(group: string, os: OS, key: string) {
-  const query = new URLSearchParams({
-    key,
-    os: `${group}/${versionTag(os)}`,
-  });
-  return `/os/find?${query.toString()}`;
+  return findPageHref(`${group}/${versionTag(os)}`, key);
 }
 
 /** Compact counts for tiles and tooltips: 1,284 / 12.9K. */

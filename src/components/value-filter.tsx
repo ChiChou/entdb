@@ -31,11 +31,16 @@ export function ValueFilter({
   values,
   selected,
   onChange,
+  label = "Filter by value",
+  shortcut = true,
 }: {
   /** Every binary's value for the key. */
   values: unknown[];
   selected: string[];
   onChange: (selected: string[]) => void;
+  label?: string;
+  /** Whether the "=" shortcut opens this one (the page's own key). */
+  shortcut?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -74,17 +79,17 @@ export function ValueFilter({
       <PopoverTrigger asChild>
         <button
           type="button"
-          {...{ [VALUE_FILTER_ATTR]: "" }}
+          {...(shortcut ? { [VALUE_FILTER_ATTR]: "" } : {})}
           className={cn(
             "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors hover:bg-accent",
             selected.length > 0
               ? "border-primary/40 text-foreground"
               : "text-muted-foreground",
           )}
-          title="Filter by value (=)"
+          title={shortcut ? "Filter by value (=)" : "Filter by value"}
         >
           <Braces className="h-3.5 w-3.5" />
-          Filter by value
+          {label}
           {selected.length > 0 && (
             <span className="rounded bg-primary px-1 tabular-nums text-[11px] leading-4 text-primary-foreground">
               {selected.length}

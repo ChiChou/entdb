@@ -16,27 +16,38 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { redirect, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { DownloadButton } from "@/components/download-button";
 import { ExpandAllToggle } from "@/components/expand-all-toggle";
-import PathTable, { type TableSort } from "@/components/path-table";
 import FileSystem, { type PathStatus } from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
+import { KeyConditions } from "@/components/key-conditions";
+import PathTable, { type TableSort } from "@/components/path-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ValueConditions, ValueFilter } from "@/components/value-filter";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { createEngine } from "@/lib/engine";
-import { exportFilename, plainList, unifiedDiff } from "@/lib/export";
 import { atomOf, isUniform, matchesAtoms } from "@/lib/entitlement-value";
+import { exportFilename, plainList, unifiedDiff } from "@/lib/export";
 import {
   KEY_TRANSITION_NAME,
   type KeysReturn,
   keysPageFor,
   requestScrollRestore,
 } from "@/lib/key-navigation";
+import {
+  type ConditionValues,
+  conditionsLoaded,
+  formatQuery,
+  type KeyCondition,
+  meetsAll,
+  readableSearch,
+  readQuery,
+  splitSubject,
+} from "@/lib/key-query";
 import { navigate } from "@/lib/navigate";
 import { compareOSVersion, matchesVersion, versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
@@ -79,29 +90,176 @@ async function valuesForKey(group: string, build: string, key: string) {
 
 const NO_VALUES = new Map<string, unknown>();
 
+/** Each condition key's values in a build. */
+async function conditionValues(
+  group: string,
+  build: string,
+  keys: string[],
+): Promise<ConditionValues> {
+  const maps = await Promise.all(
+    keys.map((k) => valuesForKey(group, build, k)),
+  );
+  return new Map(keys.map((k, i) => [k, maps[i]]));
+}
+
+/**
+ * Condition values for `build`, refetched only when the condition keys
+ * change (not their atoms or has/lacks). null while loading.
+ */
+function useConditionValues(
+  group: string,
+  build: string | null,
+  conditions: KeyCondition[],
+) {
+  const keys = conditions.map((c) => c.key).join("\n");
+  const [state, setState] = useState<{
+    id: string;
+    values: ConditionValues;
+  } | null>(null);
+  const [error, setError] = useState(false);
+  const id = `${group}/${build}\n${keys}`;
+  useEffect(() => {
+    if (!build) return;
+    let cancelled = false;
+    setError(false);
+    conditionValues(group, build, keys ? keys.split("\n") : [])
+      .then((values) => {
+        if (!cancelled) setState({ id, values });
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [group, build, keys, id]);
+  return {
+    values: build && state?.id === id ? state.values : null,
+    error,
+  };
+}
+
+/**
+ * ?os=…&query=… (lib/key-query.ts). A fresh page per build and subject
+ * key: the filters, conditions and toggles are read from the URL once, so
+ * going to another key's page (a link from a condition, the version
+ * switcher) must not keep the previous page's.
+ */
 export default function FindByKey() {
   const params = useSearchParams();
-  const router = useRouter();
   const os = params.get("os");
-  const key = params.get("key");
-
-  const [group, build] = os ? os.split("/") : ["", ""];
-  const compareWith = params.get("diff");
-  // ?v=a&v=b: binaries whose value contains both atoms. Local state (like
-  // "Changed only"), so quick successive picks never read a stale URL.
-  const [selectedAtoms, setSelectedAtomsState] = useState(() =>
-    params.getAll("v"),
+  const parsed = readQuery(params);
+  if (!os || !parsed) redirect("/404");
+  if (!parsed.ok) {
+    return (
+      <QueryProblem
+        query={params.get("query") ?? ""}
+        message={parsed.error}
+        at={parsed.at}
+      />
+    );
+  }
+  const split = splitSubject(parsed.terms);
+  if (!split) {
+    return (
+      <QueryProblem
+        query={params.get("query") ?? ""}
+        message="the query needs a key the binaries have (one without !)"
+      />
+    );
+  }
+  return (
+    <FindByKeyPage
+      key={`${os}\n${split.subject.key}`}
+      os={os}
+      subject={split.subject}
+      initialConditions={split.conditions}
+    />
   );
+}
+
+function QueryProblem({
+  query,
+  message,
+  at,
+}: {
+  query: string;
+  message: string;
+  at?: number;
+}) {
+  return (
+    <div className="py-12 text-center">
+      <p className="text-muted-foreground">Couldn&apos;t read this query:</p>
+      <p className="mt-3 break-all font-mono text-sm">
+        {at === undefined ? (
+          query
+        ) : (
+          <>
+            {query.slice(0, at)}
+            <span className="rounded bg-destructive/15 text-destructive">
+              {query.slice(at, at + 1) || "\u00a0"}
+            </span>
+            {query.slice(at + 1)}
+          </>
+        )}
+      </p>
+      <p className="mt-2 text-sm text-destructive">{message}</p>
+    </div>
+  );
+}
+
+function FindByKeyPage({
+  os,
+  subject,
+  initialConditions,
+}: {
+  os: string;
+  subject: KeyCondition;
+  initialConditions: KeyCondition[];
+}) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const key = subject.key;
+
+  const [group, build] = os.split("/");
+  const compareWith = params.get("diff");
+  // The subject's value atoms (KEY=a,b: binaries whose value contains
+  // both) and the other terms. Local state, so quick successive picks
+  // never read a stale URL; written back as ?query= with replaceState.
+  const [selectedAtoms, setSelectedAtomsState] = useState(subject.atoms);
+  const [conditions, setConditionsState] = useState(initialConditions);
+  const latest = useRef({
+    atoms: subject.atoms,
+    conditions: initialConditions,
+  });
+  const writeQuery = useCallback(
+    (atoms: string[], next: KeyCondition[]) => {
+      latest.current = { atoms, conditions: next };
+      const query = new URLSearchParams(window.location.search);
+      query.delete("key");
+      query.delete("v");
+      query.set("query", formatQuery([{ key, negate: false, atoms }, ...next]));
+      window.history.replaceState(null, "", `?${readableSearch(query)}`);
+    },
+    [key],
+  );
+  const setConditions = useCallback(
+    (next: KeyCondition[]) => {
+      setConditionsState(next);
+      writeQuery(latest.current.atoms, next);
+    },
+    [writeQuery],
+  );
+  // An old ?key=…&v=… link: rewrite it as ?query=.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("key")) {
+      writeQuery(latest.current.atoms, latest.current.conditions);
+    }
+  }, [writeQuery]);
 
   useEffect(() => {
-    if (os && key) {
-      document.title = `Find "${key}" in ${os} - Entitlement Database`;
-    }
+    document.title = `Find "${key}" in ${os} - Entitlement Database`;
   });
-
-  if (typeof os !== "string" || typeof key !== "string") {
-    redirect("/404");
-  }
 
   const [loading, setLoading] = useState(true);
   const [values, setValues] = useState(NO_VALUES);
@@ -133,7 +291,7 @@ export default function FindByKey() {
     const next = new URLSearchParams(window.location.search);
     if (value) next.set(name, value);
     else next.delete(name);
-    window.history.replaceState(null, "", `?${next.toString()}`);
+    window.history.replaceState(null, "", `?${readableSearch(next)}`);
   }, []);
   const setView = (value: "tree" | "table") => {
     setViewState(value);
@@ -205,16 +363,73 @@ export default function FindByKey() {
     };
   }, [group, key, activeCompare]);
 
-  const paths = useMemo(() => [...values.keys()], [values]);
-  const diffReady = Boolean(activeCompare) && compareValues !== null;
+  const current = useConditionValues(group, build, conditions);
+  const compared = useConditionValues(
+    group,
+    activeCompare ? versionTag(activeCompare) : null,
+    conditions,
+  );
+  const conditionsReady = conditionsLoaded(conditions, current.values);
 
+  // Binaries with the key that meet every condition, in each build.
+  const paths = useMemo(
+    () =>
+      current.values
+        ? [...values.keys()].filter((path) =>
+            meetsAll(conditions, path, current.values as ConditionValues),
+          )
+        : [],
+    [conditions, current.values, values],
+  );
+  const comparePaths = useMemo(
+    () =>
+      compareValues && compared.values
+        ? [...compareValues.keys()].filter((path) =>
+            meetsAll(conditions, path, compared.values as ConditionValues),
+          )
+        : null,
+    [compareValues, compared.values, conditions],
+  );
+  const diffReady =
+    Boolean(activeCompare) &&
+    comparePaths !== null &&
+    conditionsLoaded(conditions, compared.values);
+
+  // With conditions, gained and lost mean starting or ceasing to match
+  // them all, not only the key itself.
   const { added, removed } = useMemo(() => {
-    if (!diffReady || !compareValues) return { added: [], removed: [] };
+    if (!diffReady || !comparePaths) return { added: [], removed: [] };
+    const before = new Set(comparePaths);
+    const after = new Set(paths);
     return {
-      added: paths.filter((path) => !compareValues.has(path)),
-      removed: [...compareValues.keys()].filter((path) => !values.has(path)),
+      added: paths.filter((path) => !before.has(path)),
+      removed: comparePaths.filter((path) => !after.has(path)),
     };
-  }, [compareValues, diffReady, paths, values]);
+  }, [comparePaths, diffReady, paths]);
+
+  // Each condition key's values among the binaries the other conditions
+  // leave, for that condition's value suggestions.
+  const conditionValuesFor = useCallback(
+    (i: number) => {
+      const map = current.values?.get(conditions[i]?.key);
+      if (!current.values || !map) return [];
+      const out: unknown[] = [];
+      for (const path of values.keys()) {
+        if (map.has(path) && meetsAll(conditions, path, current.values, i)) {
+          out.push(map.get(path));
+        }
+      }
+      return out;
+    },
+    [conditions, current.values, values],
+  );
+  const loadKeys = useCallback(
+    () =>
+      createEngine(group)
+        .then((engine) => engine.getKeyCounts(build))
+        .then((keys) => keys.sort((a, b) => b[1] - a[1])),
+    [group, build],
+  );
 
   // A lost binary shows (and filters by) its value in the compared build.
   const valueFor = useCallback(
@@ -235,13 +450,13 @@ export default function FindByKey() {
   );
   const hasValues = allValues.length > 0 && uniformValue === undefined;
 
-  const setSelectedAtoms = useCallback((atoms: string[]) => {
-    setSelectedAtomsState(atoms);
-    const next = new URLSearchParams(window.location.search);
-    next.delete("v");
-    for (const atom of atoms) next.append("v", atom);
-    window.history.replaceState(null, "", `?${next.toString()}`);
-  }, []);
+  const setSelectedAtoms = useCallback(
+    (atoms: string[]) => {
+      setSelectedAtomsState(atoms);
+      writeQuery(atoms, latest.current.conditions);
+    },
+    [writeQuery],
+  );
 
   const showChanges = changesOnly && diffReady;
 
@@ -278,7 +493,7 @@ export default function FindByKey() {
     const next = new URLSearchParams(params.toString());
     if (value) next.set(name, value);
     else next.delete(name);
-    navigate(router, `/os/find?${next.toString()}`, {
+    navigate(router, `/os/find?${readableSearch(next)}`, {
       replace: true,
       scroll: false,
     });
@@ -289,7 +504,7 @@ export default function FindByKey() {
     const next = new URLSearchParams(window.location.search);
     if (value) next.set("changes", "1");
     else next.delete("changes");
-    window.history.replaceState(null, "", `?${next.toString()}`);
+    window.history.replaceState(null, "", `?${readableSearch(next)}`);
   };
 
   useEffect(() => {
@@ -420,6 +635,11 @@ export default function FindByKey() {
       to: name(build),
       summary: [
         `Binaries with ${key}: ${group} ${currentVersion?.version ?? build} vs ${activeCompare.version}`,
+        ...(conditions.length
+          ? [
+              `Query: ${formatQuery([{ key, negate: false, atoms: selectedAtoms }, ...conditions])}`,
+            ]
+          : []),
       ],
       entries: list.map((path) => ({
         line: path,
@@ -433,6 +653,7 @@ export default function FindByKey() {
       exportAsDiff && activeCompare
         ? `${versionTag(activeCompare)}-to-${build}`
         : build,
+      conditions.length > 0 && `and-${conditions.length}`,
       showChanges && "changes",
       isFiltering && "filtered",
       "paths",
@@ -534,10 +755,23 @@ export default function FindByKey() {
 
         <div className="flex flex-wrap items-center gap-2 text-sm sm:ml-auto sm:justify-end">
           {/* The version is in the header's switcher; not repeated here. */}
-          {!loading && (
-            <span className="tabular-nums text-muted-foreground">
-              {isFiltering ? `${list.length} of ${paths.length}` : paths.length}{" "}
-              {paths.length === 1 ? "binary" : "binaries"}
+          {!loading && conditionsReady && (
+            <span
+              className="tabular-nums text-muted-foreground"
+              title={
+                conditions.length > 0
+                  ? `${values.size} with this key; ${paths.length} meet the conditions`
+                  : undefined
+              }
+            >
+              {isFiltering
+                ? `${list.length} of ${paths.length}`
+                : conditions.length > 0
+                  ? `${paths.length} of ${values.size}`
+                  : paths.length}{" "}
+              {(isFiltering ? paths.length : values.size) === 1
+                ? "binary"
+                : "binaries"}
             </span>
           )}
           {/* The table has a Value column even when every value is the same,
@@ -557,9 +791,7 @@ export default function FindByKey() {
           )}
 
           {!loading && list.length > 0 && (
-            <div
-              className="inline-flex rounded-md border border-border p-0.5"
-            >
+            <div className="inline-flex rounded-md border border-border p-0.5">
               {(
                 [
                   ["tree", "Tree", FolderTree],
@@ -682,6 +914,22 @@ export default function FindByKey() {
         </div>
       </div>
 
+      <div className="-mt-2 mb-3">
+        <KeyConditions
+          os={os}
+          conditions={conditions}
+          onChange={setConditions}
+          valuesFor={conditionValuesFor}
+          loadKeys={loadKeys}
+          exclude={[key]}
+        />
+        {current.error && (
+          <p className="mt-1 text-xs text-destructive">
+            Couldn&apos;t load a condition&apos;s key.
+          </p>
+        )}
+      </div>
+
       {!loading && hasValues && selectedAtoms.length > 0 && (
         <div className="-mt-2 mb-3">
           <ValueConditions
@@ -691,7 +939,7 @@ export default function FindByKey() {
         </div>
       )}
 
-      {loading ? (
+      {loading || !conditionsReady ? (
         <div
           aria-busy="true"
           aria-label="Loading binaries"
@@ -718,10 +966,16 @@ export default function FindByKey() {
         </div>
       ) : list.length === 0 ? (
         <div className="py-12 text-center text-muted-foreground">
-          {paths.length === 0 && !diffReady ? (
+          {values.size === 0 && !diffReady ? (
             <p>No binaries found with this entitlement.</p>
           ) : showChanges && !isFiltering ? (
-            <p>No binaries gained or lost this key.</p>
+            <p>
+              {conditions.length > 0
+                ? "No binaries started or stopped matching."
+                : "No binaries gained or lost this key."}
+            </p>
+          ) : conditions.length > 0 && paths.length === 0 && !diffReady ? (
+            <p>No binaries with this key meet the conditions.</p>
           ) : selectedAtoms.length > 0 && !debouncedKeyword ? (
             <p>No binaries have a value containing all of the selected.</p>
           ) : (

@@ -171,6 +171,11 @@ export class RecordEngine implements Engine {
     return (await this.buildRecord(build)).keys.map(([key]) => key);
   }
 
+  /** A copy: callers may sort it (the record is shared). */
+  async getKeyCounts(build: string): Promise<[string, number][]> {
+    return [...(await this.buildRecord(build)).keys];
+  }
+
   /** Binaries with `key` in `build`; empty when the key isn't in it. */
   async getPathsForKey(build: string, key: string): Promise<string[]> {
     const [{ ordinal }, record] = await Promise.all([

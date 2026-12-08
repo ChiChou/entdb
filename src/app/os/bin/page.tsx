@@ -15,6 +15,7 @@ import { DiffViewer } from "@/components/diff-viewer";
 
 import { withBase } from "@/lib/env";
 import { createEngine } from "@/lib/engine";
+import { findHref } from "@/lib/key-query";
 import type { PathHistory } from "@/lib/engine/types";
 import { disclosureListKeyDown } from "@/lib/arrow-nav";
 import { navigate } from "@/lib/navigate";
@@ -326,9 +327,7 @@ export default function BinaryDetail() {
                           properties: {
                             className: ["hover:underline"],
                             href: withBase(
-                              `/os/find?key=${encodeURIComponent(
-                                node.value as string,
-                              )}&os=${encodeURIComponent(os!)}`,
+                              findHref(os as string, node.value as string),
                             ),
                           },
                         } as rendererNode,

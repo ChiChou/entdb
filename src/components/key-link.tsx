@@ -7,11 +7,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { basePath } from "@/lib/env";
 import {
-  KEY_TRANSITION_NAME,
   canAnimateNavigation,
+  KEY_TRANSITION_NAME,
   navigateWithTransition,
   rememberKeysPage,
 } from "@/lib/key-navigation";
+import { findHref } from "@/lib/key-query";
 import { cn } from "@/lib/utils";
 
 /** router.push() adds basePath itself, so store paths without it. */
@@ -29,10 +30,8 @@ export type DisplayedKey = {
   diff?: string;
 };
 
-function findHref(entry: DisplayedKey) {
-  const query = new URLSearchParams({ key: entry.key, os: entry.os });
-  if (entry.diff) query.set("diff", entry.diff);
-  return `/os/find?${query.toString()}`;
+function entryHref(entry: DisplayedKey) {
+  return findHref(entry.os, entry.key, { diff: entry.diff });
 }
 
 export function KeyLink({ entry }: { entry: DisplayedKey }) {
@@ -40,7 +39,7 @@ export function KeyLink({ entry }: { entry: DisplayedKey }) {
   const isRemoved = entry.status === "removed";
   const router = useRouter();
   const labelRef = useRef<HTMLSpanElement>(null);
-  const href = findHref(entry);
+  const href = entryHref(entry);
 
   return (
     <div
