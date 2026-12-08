@@ -27,6 +27,14 @@ import {
 import { getPlatformName } from "@/components/oslist";
 import { Skeleton } from "@/components/ui/skeleton";
 import { createEngine } from "@/lib/engine";
+import {
+  findHref,
+  formatQuery,
+  type KeyCondition,
+  matchQuery,
+  parseQuery,
+  splitSubject,
+} from "@/lib/key-query";
 import { versionTag } from "@/lib/os-version";
 import type { OS } from "@/lib/types";
 
@@ -37,12 +45,14 @@ const PAGE = 100;
 export const MIN_QUERY = 2;
 
 /** One key or path. */
-interface Entry {
+export interface Entry {
   name: string;
   lower: string;
+  /** Keys: how many binaries have it. */
+  count?: number;
 }
 
-interface Index {
+export interface Index {
   group: string;
   os: OS;
   keys: Entry[];
@@ -52,7 +62,7 @@ interface Index {
 const indexes = new Map<string, Promise<Index>>();
 
 /** A platform's latest build, loaded once per page on its first search. */
-function loadIndex(group: string): Promise<Index> {
+export function loadIndex(group: string): Promise<Index> {
   const cached = indexes.get(group);
   if (cached) return cached;
   const loading = (async () => {
@@ -62,13 +72,17 @@ function loadIndex(group: string): Promise<Index> {
     if (!os) throw new Error(`No builds for ${group}`);
     const tag = versionTag(os);
     const [keys, paths] = await Promise.all([
-      engine.getKeys(tag),
+      engine.getKeyCounts(tag),
       engine.getPaths(tag),
     ]);
     return {
       group,
       os,
-      keys: keys.map((name) => ({ name, lower: name.toLowerCase() })),
+      keys: keys.map(([name, count]) => ({
+        name,
+        lower: name.toLowerCase(),
+        count,
+      })),
       paths: paths.map((name) => ({ name, lower: name.toLowerCase() })),
     };
   })();
@@ -154,6 +168,28 @@ export function HomeSearch({
     };
   }, [current, words, short]);
 
+  // A find query typed here (lib/key-query.ts): several terms, or one
+  // with `=` or `!`, naming keys of this build.
+  const findQuery = useMemo(() => {
+    const parsed = parseQuery(deferred.trim());
+    if (!parsed.ok || !current || parsed.terms.length === 0) return null;
+    const { terms } = parsed;
+    const queryLike =
+      terms.length > 1 || terms.some((t) => t.negate || t.atoms.length > 0);
+    if (!queryLike) return null;
+    const known = new Set(current.keys.map((k) => k.name));
+    const unknown = terms.find((t) => !known.has(t.key));
+    return {
+      terms,
+      unknown: unknown?.key,
+      valid: !unknown && splitSubject(terms) !== null,
+    };
+  }, [current, deferred]);
+  const count = useQueryCount(
+    current,
+    findQuery?.valid ? findQuery.terms : null,
+  );
+
   const build = current && (
     <span className="text-foreground tabular-nums">
       {getPlatformName(current.group)} {current.os.version}
@@ -177,20 +213,29 @@ export function HomeSearch({
         </p>
       ) : words.length === 0 ? (
         // No query yet: what a search covers, following the platform.
-        <p className="py-12 text-center text-muted-foreground">
-          Search entitlement keys and binary paths in{" "}
-          {build ?? (
-            <span className="text-foreground">{getPlatformName(group)}</span>
-          )}
-          .
-        </p>
+        <div className="py-12 text-center text-muted-foreground">
+          <p>
+            Search entitlement keys and binary paths in{" "}
+            {build ?? (
+              <span className="text-foreground">{getPlatformName(group)}</span>
+            )}
+            .
+          </p>
+          {/* The query syntax: lib/key-query.ts. */}
+          <p className="mt-3 text-sm">
+            Or find binaries by their keys:{" "}
+            <code className="font-mono text-foreground [overflow-wrap:anywhere]">
+              KEY KEY=value,value !KEY
+            </code>
+          </p>
+        </div>
       ) : short ? (
         <p className="py-12 text-center text-muted-foreground">
           Type at least {MIN_QUERY} characters to search keys and paths.
         </p>
       ) : !current || !results ? (
         <ResultsSkeleton />
-      ) : results.keys.length + results.paths.length === 0 ? (
+      ) : results.keys.length + results.paths.length === 0 && !findQuery ? (
         <p className="py-12 text-center text-muted-foreground">
           No keys or paths match “{deferred.trim()}” in {build}, the latest
           build.
@@ -201,14 +246,21 @@ export function HomeSearch({
             In {build}, the latest build.
           </p>
           <div className="space-y-12">
+            {findQuery && (
+              <QueryResult
+                terms={findQuery.terms}
+                unknown={findQuery.unknown}
+                valid={findQuery.valid}
+                count={count}
+                href={findHref(decodeURIComponent(os), findQuery.terms)}
+              />
+            )}
             {results.keys.length > 0 && (
               <ResultList
                 title="Keys"
                 entries={results.keys}
                 words={words}
-                href={(key) =>
-                  `/os/find?os=${os}&key=${encodeURIComponent(key)}`
-                }
+                href={(key) => findHref(decodeURIComponent(os), key)}
                 // Remount (back to the first page) for a new search.
                 key={`keys:${group}:${deferred}`}
               />
@@ -229,6 +281,90 @@ export function HomeSearch({
         </>
       )}
     </div>
+  );
+}
+
+/** How many binaries in the index's build match `terms`; null meanwhile. */
+function useQueryCount(index: Index | null, terms: KeyCondition[] | null) {
+  const id = terms ? formatQuery(terms) : "";
+  const [state, setState] = useState<{ id: string; count: number } | null>(
+    null,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `id` stands for `terms`
+  useEffect(() => {
+    if (!index || !terms) return;
+    let live = true;
+    const tag = versionTag(index.os);
+    const keys = [...new Set(terms.map((t) => t.key))];
+    createEngine(index.group)
+      .then((engine) =>
+        Promise.all(keys.map((key) => engine.getValuesForKey(tag, key))),
+      )
+      .then((maps) => {
+        if (!live) return;
+        const values = new Map(keys.map((key, i) => [key, maps[i]]));
+        setState({ id, count: matchQuery(terms, values).length });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [index, id]);
+  return state?.id === id ? state.count : null;
+}
+
+/** The typed query, opening the find page with it (Enter: first result). */
+function QueryResult({
+  terms,
+  unknown,
+  valid,
+  count,
+  href,
+}: {
+  terms: KeyCondition[];
+  unknown?: string;
+  valid: boolean;
+  count: number | null;
+  href: string;
+}) {
+  const text = formatQuery(terms);
+  return (
+    <section>
+      <header className="mb-1 flex items-end gap-4 border-b border-border pb-2">
+        <h2 className="text-lg font-semibold">Binaries matching</h2>
+      </header>
+      {valid ? (
+        <Link
+          data-nav-item
+          data-search-result
+          href={href}
+          className="group flex items-baseline gap-4 py-2 hover:text-primary focus-visible:text-primary"
+        >
+          <code className="min-w-0 flex-1 font-mono text-xs leading-relaxed sm:text-sm [overflow-wrap:anywhere]">
+            {text}
+          </code>
+          <span className="shrink-0 text-sm tabular-nums text-muted-foreground group-hover:text-primary">
+            {count === null
+              ? "Counting…"
+              : `${count} ${count === 1 ? "binary" : "binaries"}`}
+          </span>
+        </Link>
+      ) : (
+        <p className="py-2 text-sm text-muted-foreground">
+          {unknown !== undefined ? (
+            <>
+              No key{" "}
+              <code className="font-mono text-foreground [overflow-wrap:anywhere]">
+                {unknown}
+              </code>{" "}
+              in this build.
+            </>
+          ) : (
+            "A query needs a key the binaries have (one without !)."
+          )}
+        </p>
+      )}
+    </section>
   );
 }
 

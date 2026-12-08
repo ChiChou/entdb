@@ -10,7 +10,7 @@
 
 import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { HeaderPortal } from "@/components/header-portal";
 import { HomeSearch } from "@/components/home-search";
@@ -19,11 +19,18 @@ import {
   PlatformTabs,
   usePlatformLine,
 } from "@/components/platform-tabs";
+import {
+  QuerySuggestions,
+  SUGGESTIONS_ID,
+  type Suggestion,
+  useQuerySuggestions,
+} from "@/components/query-autocomplete";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { arrowNavigate } from "@/lib/arrow-nav";
 import { navigate } from "@/lib/navigate";
+import { applyCompletion } from "@/lib/query-complete";
 
 export function SearchPage() {
   const router = useRouter();
@@ -35,6 +42,30 @@ export function SearchPage() {
     HOME_LINES.map((l) => l.id),
     true,
   );
+
+  // Autocomplete for a find query typed here (query-autocomplete.tsx):
+  // the word at the caret, and which suggestion is highlighted.
+  const input = useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const [active, setActive] = useState(0);
+  const { completion, items } = useQuerySuggestions(keyword, caret, lineId);
+  const open = !dismissed && items.length > 0;
+  const itemsId = items.map((item) => item.word).join("\n");
+  // A new list starts at its first item.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset per list
+  useEffect(() => setActive(0), [itemsId]);
+
+  const accept = (item: Suggestion) => {
+    if (!completion) return;
+    const next = applyCompletion(keyword, completion, item.word);
+    setKeyword(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
 
   const tabs = (size: "default" | "sm" = "default") => (
     <PlatformTabs
@@ -62,14 +93,51 @@ export function SearchPage() {
         <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={input}
             type="search"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={SUGGESTIONS_ID}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              open ? `${SUGGESTIONS_ID}-${active}` : undefined
+            }
             // Opened to search: ready to type.
             autoFocus
             placeholder="Search keys and paths..."
             aria-label="Search entitlement keys and binary paths"
             value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              setCaret(e.target.selectionStart ?? e.target.value.length);
+              setDismissed(false);
+            }}
+            onSelect={(e) =>
+              setCaret(e.currentTarget.selectionStart ?? keyword.length)
+            }
+            onBlur={() => setDismissed(true)}
+            onFocus={() => setDismissed(false)}
             onKeyDown={(event) => {
+              // Suggestions open: the arrows, Tab and Enter are theirs.
+              if (open) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const step = event.key === "ArrowDown" ? 1 : -1;
+                  setActive((i) => (i + step + items.length) % items.length);
+                  return;
+                }
+                if (event.key === "Tab" || event.key === "Enter") {
+                  event.preventDefault();
+                  accept(items[active] ?? items[0]);
+                  return;
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDismissed(true);
+                  return;
+                }
+              }
               // Escape with nothing typed: back home (with text, the page's
               // shortcut clears it first: keyboard-shortcuts.tsx).
               if (event.key === "Escape" && !keyword) {
@@ -94,6 +162,13 @@ export function SearchPage() {
             // Room on the right for the clear button and (from sm) the
             // platform, inside the box: what it searches.
             className="pl-9 pr-9 sm:pr-44 [&::-webkit-search-cancel-button]:hidden"
+          />
+          <QuerySuggestions
+            completion={completion}
+            items={open ? items : []}
+            active={active}
+            onPick={accept}
+            onActive={setActive}
           />
           {keyword && (
             <Button
