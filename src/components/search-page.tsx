@@ -48,13 +48,14 @@ export function SearchPage() {
   const input = useRef<HTMLInputElement>(null);
   const [caret, setCaret] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const [active, setActive] = useState(0);
+  // -1: none chosen (Tab takes the first; Enter keeps opening a result).
+  const [active, setActive] = useState(-1);
   const { completion, items } = useQuerySuggestions(keyword, caret, lineId);
   const open = !dismissed && items.length > 0;
   const itemsId = items.map((item) => item.word).join("\n");
   // A new list starts at its first item.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset per list
-  useEffect(() => setActive(0), [itemsId]);
+  useEffect(() => setActive(-1), [itemsId]);
 
   const accept = (item: Suggestion) => {
     if (!completion) return;
@@ -100,7 +101,7 @@ export function SearchPage() {
             aria-controls={SUGGESTIONS_ID}
             aria-autocomplete="list"
             aria-activedescendant={
-              open ? `${SUGGESTIONS_ID}-${active}` : undefined
+              open && active >= 0 ? `${SUGGESTIONS_ID}-${active}` : undefined
             }
             // Opened to search: ready to type.
             autoFocus
@@ -118,17 +119,28 @@ export function SearchPage() {
             onBlur={() => setDismissed(true)}
             onFocus={() => setDismissed(false)}
             onKeyDown={(event) => {
-              // Suggestions open: the arrows, Tab and Enter are theirs.
+              // Suggestions open: the arrows and Tab are theirs, and Enter
+              // once one is chosen; otherwise Enter opens the first result
+              // (the query's card when there is one).
               if (open) {
                 if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                   event.preventDefault();
-                  const step = event.key === "ArrowDown" ? 1 : -1;
-                  setActive((i) => (i + step + items.length) % items.length);
+                  const n = items.length;
+                  setActive((i) =>
+                    event.key === "ArrowDown"
+                      ? (i + 1) % n
+                      : i <= 0
+                        ? n - 1
+                        : i - 1,
+                  );
                   return;
                 }
-                if (event.key === "Tab" || event.key === "Enter") {
+                if (
+                  (event.key === "Tab" && !event.shiftKey) ||
+                  (event.key === "Enter" && active >= 0)
+                ) {
                   event.preventDefault();
-                  accept(items[active] ?? items[0]);
+                  accept(items[Math.max(active, 0)]);
                   return;
                 }
                 if (event.key === "Escape") {

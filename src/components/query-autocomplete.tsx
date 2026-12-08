@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Suggestions while a find query is typed into the search box: keys once
- * a query is under way (after a whole term, or after `!`), and a key's
- * values after `=`, with counts, from the platform's latest build.
+ * Suggestions while a find query is typed into the search box: keys for
+ * the word at the caret, and a key's values after `=`, with counts, from
+ * the platform's latest build. Accepting one completes the word in the
+ * box (it never navigates), so a query is built term by term.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -100,9 +101,10 @@ export function useQuerySuggestions(
     if (!completion || !current) return [];
     let found: Suggestion[];
     if (completion.kind === "key") {
-      // A plain search's first word is not a query yet.
-      if (!(completion.afterTerms || completion.negated)) return [];
-      if (!completion.partial) return [];
+      // Two letters for a first word (as the search itself needs); one
+      // once a query is under way.
+      const min = completion.afterTerms || completion.negated ? 1 : 2;
+      if (completion.partial.length < min) return [];
       found = rank(
         current.keys,
         completion.partial,
@@ -119,9 +121,10 @@ export function useQuerySuggestions(
         (a) => a.count,
       ).map((a) => ({ word: a.atom, count: a.count }));
     }
-    // Nothing left to complete.
-    if (found.length === 1 && found[0].word === completion.partial) return [];
-    return found;
+    // Not what's already typed (nor the same with stray spaces, as some
+    // keys are stored): nothing to complete there.
+    const typed = completion.partial.trim();
+    return found.filter((item) => item.word.trim() !== typed);
   }, [completion, current, values]);
 
   return { completion, items };
@@ -193,7 +196,7 @@ export function QuerySuggestions({
           <kbd className="font-sans">↑↓</kbd> choose
         </span>
         <span>
-          <kbd className="font-sans">Tab</kbd> accept
+          <kbd className="font-sans">Tab</kbd> complete
         </span>
         <span>
           <kbd className="font-sans">Esc</kbd> close
