@@ -4,6 +4,7 @@ import { Search, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { DownloadButton } from "@/components/download-button";
 import { ExpandAllToggle } from "@/components/expand-all-toggle";
 import FileSystem from "@/components/filesystem";
 import { HeaderPortal } from "@/components/header-portal";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { createEngine } from "@/lib/engine";
+import { exportFilename, plainList } from "@/lib/export";
 
 export default function Files() {
   const params = useSearchParams();
@@ -94,6 +96,22 @@ export default function Files() {
           )}
           {filtered.length > 0 && (
             <ExpandAllToggle expanded={expandAll} onChange={setExpandAll} />
+          )}
+          {/* At the far end, so the toggle's changing label can't move it. */}
+          {filtered.length > 0 && (
+            <div className="ml-auto">
+              <DownloadButton
+                content={() => plainList(filtered)}
+                filename={exportFilename(
+                  [group, build, isFiltering && "filtered", "paths"],
+                  "txt",
+                )}
+                type="text/plain"
+                label="Export"
+                iconOnly
+                title={`Download ${filtered.length === 1 ? "this path" : `these ${filtered.length} paths`} as text`}
+              />
+            </div>
           )}
         </div>
       )}

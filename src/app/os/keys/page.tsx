@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { BetaBadge } from "@/components/beta-badge";
+import { DownloadButton } from "@/components/download-button";
 import { HeaderPortal } from "@/components/header-portal";
 import type { DisplayedKey } from "@/components/key-link";
 import { KeyList } from "@/components/key-list";
@@ -28,6 +29,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { createEngine } from "@/lib/engine";
+import {
+  type ExportEntry,
+  exportFilename,
+  plainList,
+  unifiedDiff,
+} from "@/lib/export";
 import { basePath } from "@/lib/env";
 import { disclosureListKeyDown } from "@/lib/arrow-nav";
 import { takeScrollRestore } from "@/lib/key-navigation";
@@ -622,6 +629,55 @@ export default function Keys() {
     if (y !== null) requestAnimationFrame(() => window.scrollTo(0, y));
   }, [loading]);
 
+  // The keys listed in the selected namespace (after the filter) as text:
+  // one per line, or, while comparing, a diff from the compared build to
+  // this one. The diff always has the removed keys, which the list only
+  // shows under "Changed only".
+  const exportAsDiff = diffReady && activeCompareTag !== null;
+  const exportText = () => {
+    if (!exportAsDiff || !activeCompareTag) {
+      return plainList(namespaceKeys.map((entry) => entry.key));
+    }
+    const entries: ExportEntry[] = namespaceKeys.map((entry) => ({
+      line: entry.key,
+      status: entry.status === "current" ? "same" : entry.status,
+    }));
+    if (!showChanges) {
+      const kw = debouncedKeyword.toLowerCase();
+      for (const key of removedKeys) {
+        if (key.toLowerCase().includes(kw) && inNamespace(key, activeNs)) {
+          entries.push({ line: key, status: "removed" });
+        }
+      }
+    }
+    const compareName = compareVersion
+      ? versionTag(compareVersion)
+      : activeCompareTag;
+    const name = (tag: string) =>
+      `${group}/${tag}/${activeNs || "entitlement-keys"}.txt`;
+    return unifiedDiff({
+      from: name(compareName),
+      to: name(currentTag),
+      summary: [
+        `Entitlement keys${activeNs ? ` under ${activeNs}` : ""}: ${group} ${currentVersion?.version ?? build} vs ${compareVersion?.version ?? activeCompareTag}`,
+      ],
+      entries,
+    });
+  };
+  const exportName = exportFilename(
+    [
+      group,
+      exportAsDiff && activeCompareTag
+        ? `${compareVersion ? versionTag(compareVersion) : activeCompareTag}-to-${currentTag}`
+        : currentTag,
+      activeNs,
+      showChanges && "changes",
+      isFiltering && "filtered",
+      "keys",
+    ],
+    exportAsDiff ? "diff" : "txt",
+  );
+
   const filterControls = (
     <div className="relative w-full 2xl:w-[32rem]">
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -753,6 +809,21 @@ export default function Keys() {
               </Button>
             )}
           </>
+        )}
+
+        {namespaceKeys.length > 0 && (
+          <DownloadButton
+            content={exportText}
+            filename={exportName}
+            type={exportAsDiff ? "text/x-diff" : "text/plain"}
+            label="Export"
+            iconOnly
+            title={
+              exportAsDiff
+                ? "Download these keys as a diff between the two builds"
+                : `Download ${namespaceKeys.length === 1 ? "this key" : `these ${namespaceKeys.length} keys`} as text`
+            }
+          />
         )}
 
         {/* Wide screens show the version panel as a column instead. */}

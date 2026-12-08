@@ -18,6 +18,7 @@ import Link from "next/link";
 import { redirect, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { DownloadButton } from "@/components/download-button";
 import { ExpandAllToggle } from "@/components/expand-all-toggle";
 import PathTable, { type TableSort } from "@/components/path-table";
 import FileSystem, { type PathStatus } from "@/components/filesystem";
@@ -28,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ValueConditions, ValueFilter } from "@/components/value-filter";
 import { useQueryFilter } from "@/hooks/use-query-filter";
 import { createEngine } from "@/lib/engine";
+import { exportFilename, plainList, unifiedDiff } from "@/lib/export";
 import { atomOf, isUniform, matchesAtoms } from "@/lib/entitlement-value";
 import {
   KEY_TRANSITION_NAME,
@@ -407,6 +409,37 @@ export default function FindByKey() {
     </>
   );
 
+  // The listed paths (after filters) as text: one per line, or, while
+  // comparing, a diff from the compared build to this one.
+  const exportAsDiff = diffReady && activeCompare !== null;
+  const exportText = () => {
+    if (!exportAsDiff || !activeCompare) return plainList(list);
+    const name = (tag: string) => `${group}/${tag}/${key}.txt`;
+    return unifiedDiff({
+      from: name(versionTag(activeCompare)),
+      to: name(build),
+      summary: [
+        `Binaries with ${key}: ${group} ${currentVersion?.version ?? build} vs ${activeCompare.version}`,
+      ],
+      entries: list.map((path) => ({
+        line: path,
+        status: statusOf(path) ?? "same",
+      })),
+    });
+  };
+  const exportName = exportFilename(
+    [
+      key,
+      exportAsDiff && activeCompare
+        ? `${versionTag(activeCompare)}-to-${build}`
+        : build,
+      showChanges && "changes",
+      isFiltering && "filtered",
+      "paths",
+    ],
+    exportAsDiff ? "diff" : "txt",
+  );
+
   // Versions grouped by major for the compare picker.
   const versionGroups = useMemo(() => {
     const groups = new Map<string, OS[]>();
@@ -592,6 +625,21 @@ export default function FindByKey() {
                 </Button>
               )}
             </>
+          )}
+
+          {!loading && list.length > 0 && (
+            <DownloadButton
+              content={exportText}
+              filename={exportName}
+              type={exportAsDiff ? "text/x-diff" : "text/plain"}
+              label="Export"
+              iconOnly
+              title={
+                exportAsDiff
+                  ? "Download these paths as a diff between the two builds"
+                  : `Download ${list.length === 1 ? "this path" : `these ${list.length} paths`} as text`
+              }
+            />
           )}
 
           {versions.length > 1 && (
